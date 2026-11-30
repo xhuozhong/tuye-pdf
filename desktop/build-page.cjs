@@ -54,6 +54,7 @@ function installDesktopAdapter() {
     }
     return promise;
   };
+  window.nativeSaveFile = window.nativeSavePdf;
 
   window.chrome.webview.addEventListener('message', event => {
     if (typeof event.data !== 'string' || !pendingSave) return;
@@ -81,13 +82,13 @@ function replaceOnce(from, to) {
   page = page.replace(from, () => to);
 }
 
-const licenseFiles = ['webview2/LICENSE.txt', 'webview2/NOTICE.txt', 'pdf-lib/LICENSE.txt', 'pdf-lib/THIRD-PARTY-NOTICES.txt'];
+const licenseFiles = ['webview2/LICENSE.txt', 'webview2/NOTICE.txt', 'pdf-lib/LICENSE.txt', 'pdf-lib/THIRD-PARTY-NOTICES.txt', 'pdfjs/THIRD-PARTY-NOTICES.txt'];
 const license = licenseFiles
   .map(file => fs.readFileSync(path.join(__dirname, '..', 'third-party', file), 'utf8').trim())
   .join('\n\n')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-replaceOnce('<title>', `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+replaceOnce('<title>', `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: data:; worker-src blob: data:; connect-src blob:; font-src blob: data:; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
   <title>`);
 replaceOnce('  </style>', `
     .footer-license { border: 0; background: transparent; color: var(--muted); padding: 0; text-decoration: underline; text-underline-offset: 3px; }
@@ -106,7 +107,4 @@ replaceOnce('</body>', `  <dialog id="license-dialog" aria-labelledby="license-h
   <script>(${installDesktopAdapter.toString()})();</script>
 </body>`);
 
-if (Buffer.byteLength(page, 'utf8') > 2 * 1024 * 1024) {
-  throw new Error('Desktop HTML exceeds the 2 MB WebView2 NavigateToString limit.');
-}
 fs.writeFileSync(path.join(__dirname, 'desktop.html'), page);

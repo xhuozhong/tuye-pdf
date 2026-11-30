@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>多图转 PDF · 图片合并制作工具</title>
+  <title>多图转 PDF · 合并、拆分与图片导出</title>
   <style>
     :root {
       color-scheme: light;
@@ -159,6 +159,7 @@
       .material-toolbar { gap: 12px; }
       .list-tools { width: 100%; justify-content: flex-end; }
     }
+    /* SPLIT_STYLES */
   </style>
 </head>
 <body>
@@ -177,19 +178,22 @@
   <header class="masthead">
     <div class="shell masthead-inner">
       <div class="brand"><span class="brand-mark"><svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-brand"/></svg></span>多图转 PDF</div>
-      <span class="local-badge">离线运行 · 图片留在本机</span>
+      <span class="local-badge">离线运行 · 文件留在本机</span>
     </div>
   </header>
   <main class="shell">
     <div class="hero">
-      <h1>图片与 PDF 合并</h1>
-      <p class="hero-copy">消费截图、发票 PDF，按顺序整理成一份文件</p>
+      <h1 id="tool-heading">图片与 PDF 合并</h1>
+      <p class="hero-copy" id="tool-description">消费截图、发票 PDF，按顺序整理成一份文件</p>
     </div>
-
-    <div class="layout">
+    <div class="tool-tabs" role="tablist" aria-label="选择处理方式">
+      <button type="button" role="tab" id="merge-tab" aria-controls="merge-panel" aria-selected="true">图片 / PDF 合并</button>
+      <button type="button" role="tab" id="split-tab" aria-controls="split-panel" aria-selected="false" tabindex="-1">PDF 拆分 / 转图片 <span class="new-badge">新</span></button>
+    </div>
+    <div class="layout" id="merge-panel" role="tabpanel" aria-labelledby="merge-tab">
       <section class="panel" aria-labelledby="images-heading">
         <div class="panel-heading">
-          <h2 class="sr-only" id="images-heading">待合并图片</h2>
+          <h2 class="sr-only" id="images-heading">待合并文件</h2>
           <span class="count" id="image-count" aria-live="polite">0 个文件</span>
         </div>
         <div class="material-toolbar">
@@ -262,6 +266,7 @@
         <p class="export-hint">透明区域会以白底显示。</p>
       </section>
     </div>
+    <!-- SPLIT_PANEL -->
     <div class="footer"><span>双击本文件，即可在浏览器中离线使用。</span><span>均衡与更小文件模式会压缩图片。</span></div>
   </main>
   <dialog id="preview-dialog" aria-labelledby="preview-title">
@@ -304,6 +309,7 @@
   'use strict';
 
   /* PDF_ENGINE */
+  /* PDF_SPLIT_ENGINE */
 
   const fileInput = document.querySelector('#file-input');
   const dropZone = document.querySelector('#drop-zone');
@@ -763,7 +769,7 @@
   }
 
   document.addEventListener('paste', event => {
-    if (busy) return;
+    if (busy || document.querySelector('#merge-panel').hidden) return;
     const images = Array.from(event.clipboardData?.items || [])
       .filter(item => /^image\/(png|jpeg|webp|bmp|x-ms-bmp)$/.test(item.type))
       .map(item => item.getAsFile()).filter(Boolean);
@@ -948,6 +954,7 @@
     pdfName.disabled = value;
     progressBox.hidden = !value;
     skipInvalidButton.disabled = value;
+    document.querySelector('#split-tab').disabled = value;
     renderList();
   }
 
@@ -1106,6 +1113,10 @@
     cancelButton.disabled = true;
     setNotice(notice, '正在取消生成…');
   });
+  </script>
+  <!-- PDF_RENDERER -->
+  <script>
+  /* PDF_SPLIT_UI */
   </script>
 </body>
 </html>

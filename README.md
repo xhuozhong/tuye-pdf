@@ -1,6 +1,6 @@
 # 多图转 PDF
 
-将 JPG、PNG、WebP、BMP 图片和已有 PDF 按列表顺序合成一份 PDF。可以整理报销票据、扫描件和长截图，同一份 PDF 的原有页序保留。
+将 JPG、PNG、WebP、BMP 图片和已有 PDF 按列表顺序合成一份 PDF，也可将一份 PDF 按页拆分、分组提取，或导出为 PNG、JPG 图片。可以整理报销票据、扫描件和长截图。
 
 - [使用网页版](https://xhuozhong.github.io/tuye-pdf/)
 - [下载 Windows x64 ZIP](https://github.com/xhuozhong/tuye-pdf/releases/latest/download/TuYePdf-win-x64.zip)
@@ -18,11 +18,22 @@
 
 PDF 表单会使用已有外观生成固定的页面内容。不支持的表单和 XFA 会在预检中提示，可选择跳过。需要验证数字签名时，请使用对应的原 PDF。
 
+## PDF 拆分与图片导出
+
+1. 切换到「PDF 拆分 / 转图片」，选择一个 PDF。可逐页查看预览。
+2. 输出 PDF 时，可选「每页一个 PDF」，或按页码分组。例如 `1-3; 4-6` 输出两份文件，组内可用 `1,3-5` 选页，也可换行分组。
+3. 输出 PNG 或 JPG 时，每页一张图片，选择 72、150 或 300 DPI。图片以白底导出，像素尺寸和文件中的 DPI 信息对应所选值。
+4. 多个结果自动打包为一个 ZIP；只有一个结果时直接保存该文件。生成中可取消，完成后可重试保存已生成的结果。
+
+拆分 PDF 保留原页面尺寸、文字和图形。预览与图片导出将页面转为像素，不保留可选中文字。拆分为 PDF 时，涉及表单或签名域需要确认生成页面副本；表单内容固定显示，数字签名无法沿用到副本，原 PDF 请另行保留。加密、损坏和不支持的文件会提示错误。
+
+单张导出画布最多为 33,554,432 像素，任一边最多 16,384 像素；超过时需降低 DPI 或调整原页面尺寸。一次导出的结果与 ZIP 受 512 MiB 上限限制，过大时请减少页数分批导出。程序不会自动降低所选清晰度。
+
 ## Windows 桌面版
 
-v1.2.0 使用完整的便携文件夹。将 `TuYePdf-win-x64.zip` 中的所有文件解压到同一文件夹，再打开其中的 `TuYePdf.exe`。请连同配套 DLL 和 `app.html` 一起保留。
+v1.3.0 使用完整的便携文件夹。将 `TuYePdf-win-x64.zip` 中的所有文件解压到同一文件夹，再打开其中的 `TuYePdf.exe`。请连同配套 DLL 和 `app.html` 一起保留。
 
-应用适用于 64 位 Windows 10 或 Windows 11，需要 .NET Framework 4.6.2 或更高版本和 Microsoft Edge WebView2 Runtime。若系统提示缺少 WebView2，可从微软下载。桌面版可离线转换图片，首次运行会在 `%LOCALAPPDATA%\TuYePdf\WebView2` 创建缓存目录。 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
+应用适用于 64 位 Windows 10 或 Windows 11，需要 .NET Framework 4.6.2 或更高版本和更新的 Microsoft Edge WebView2 Runtime。若系统提示缺少 WebView2，可从微软下载。合并、拆分和图片导出均可离线处理，首次运行会在 `%LOCALAPPDATA%\TuYePdf\WebView2` 创建缓存目录。 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
 
 发行文件未做代码签名，Windows 可能提示未知发布者。此前收到 360 对经微信接收的同名工具文件的隔离反馈，隔离文件与 v1.0.0 发布文件的哈希对应关系、厂商复核结论仍待确认。Windows 版从 v1.1.0 起采用常规文件夹分发方式，当前版本的 360 检测结果仍待复核。
 
@@ -50,7 +61,13 @@ powershell -NoProfile -File .\desktop\build.ps1
 
 脚本从 NuGet 获取固定版本的 WebView2 SDK 并校验文件哈希，生成 `dist/TuYePdf-win-x64/` 和 `dist/TuYePdf-win-x64.zip`。也可用 `-SdkDir` 指定已解包的同版本 SDK。`desktop/Program.cs` 是桌面窗口和保存对话框的源代码。
 
-文件夹内包含主程序、WebView2 的两个托管程序集和本机加载器、`app.html`、第三方声明和校验清单。主程序从同一目录加载这些文件。
+文件夹内包含主程序、WebView2 的两个托管程序集和本机加载器、`app.html`、第三方声明和校验清单。主程序从同一目录加载这些文件，仅将固定的内部页面地址响应为 `app.html`，不映射整个安装目录。离线 PDF.js 模块、解析工作线程、CMap、字体、ICC 配置和解码器全部包含在页面中，转换不依赖 CDN。
+
+PDF 拆分、页码解析和 ZIP 的自动检查无需安装额外包：
+
+```powershell
+node .\tests\pdf-split.cjs
+```
 
 ## 验证范围
 
@@ -60,6 +77,10 @@ Chrome 网页版和 Edge 离线版已验证画质预设、裁剪、长图分页�
 
 Windows 包已通过源码编译、SDK 组件哈希和包内文件校验。原生剪贴板 JSON 协议通过 23 项合成数据测试，保存适配器测试覆盖取消和失败后重试、缓存释放及实际保存名称。系统剪贴板、原生选图和保存对话框仍待手动走查。
 
+v1.3 的 Chrome 与 Edge 离线渲染检查覆盖标准字体、中文 CMap、JPEG 2000、ICC 和 CMYK 页面，确认本地工作线程执行、无 HTTP(S) 资源请求，并检查 PNG/JPG 的页序、旋转尺寸、白底、72/150/300 DPI 元数据、取消处理和过大页面报错。浏览器界面检查覆盖分组拆分、ZIP、单文件保存、预览翻页、坏文件处理和窄屏布局。Windows 新版内部页面加载与多格式保存已通过编译和静态检查，仍需实际窗口走查。
+
 ## 第三方组件
 
-PDF 合并使用 pdf-lib 1.17.1，按 MIT 许可提供，其打包依赖附有各自的许可和声明。Windows 版随附 Microsoft WebView2 SDK 1.0.3912.50 的必要组件。应用内「组件许可」和包内 `THIRD-PARTY-NOTICES.txt` 提供各组件的许可原文。 [pdf-lib 许可](third-party/pdf-lib/LICENSE.txt) · [pdf-lib 依赖声明](third-party/pdf-lib/THIRD-PARTY-NOTICES.txt) · [WebView2 许可](third-party/webview2/LICENSE.txt) · [WebView2 第三方声明](third-party/webview2/NOTICE.txt)
+PDF 合并与拆分使用 pdf-lib 1.17.1，按 MIT 许可提供。PDF 预览与图片导出使用 PDF.js 6.5.438，按 Apache-2.0 许可提供；随附字体、CMap、ICC 和解码器保留各自许可。PDF.js 官方 npm 归档经 SHA-512 校验，原始组件文件及 SHA-256 记录在 `third-party/pdfjs/manifest.json`，源码构建会校验这些文件。每份文档使用独立的离线解析工作线程，关闭文档后释放；不启用 PDF 文档脚本。Windows 版随附 Microsoft WebView2 SDK 1.0.3912.50 的必要组件。
+
+应用内「组件许可」和包内 `THIRD-PARTY-NOTICES.txt` 提供各组件的许可原文。 [pdf-lib 许可](third-party/pdf-lib/LICENSE.txt) · [pdf-lib 依赖声明](third-party/pdf-lib/THIRD-PARTY-NOTICES.txt) · [PDF.js 及资源许可](third-party/pdfjs/THIRD-PARTY-NOTICES.txt) · [WebView2 许可](third-party/webview2/LICENSE.txt) · [WebView2 第三方声明](third-party/webview2/NOTICE.txt)

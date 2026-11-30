@@ -62,7 +62,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows executable build failed.' }
 Copy-Item -LiteralPath $core, $forms, $loader -Destination $package -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'desktop.html') -Destination (Join-Path $package 'app.html') -Force
 $noticeFiles = @('third-party/webview2/LICENSE.txt', 'third-party/webview2/NOTICE.txt',
-    'third-party/pdf-lib/LICENSE.txt', 'third-party/pdf-lib/THIRD-PARTY-NOTICES.txt')
+    'third-party/pdf-lib/LICENSE.txt', 'third-party/pdf-lib/THIRD-PARTY-NOTICES.txt',
+    'third-party/pdfjs/THIRD-PARTY-NOTICES.txt')
 $noticeBytes = [Collections.Generic.List[byte]]::new()
 foreach ($file in $noticeFiles) {
     $noticeBytes.AddRange([IO.File]::ReadAllBytes((Join-Path $repo $file)))
