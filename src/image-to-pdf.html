@@ -4,100 +4,112 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>多图转 PDF · 合并、拆分与图片导出</title>
+  <!-- APP_FAVICON -->
   <style>
     :root {
       color-scheme: light;
-      --paper: #f8f9f8;
+      --paper: #f2f5f2;
       --surface: #fff;
-      --ink: #202724;
-      --muted: #737b76;
-      --line: #e1e6e2;
-      --accent: #126350;
-      --accent-dark: #0b4d3e;
-      --tint: #eef7f2;
+      --ink: #1b2d26;
+      --muted: #53665c;
+      --line: #dce5de;
+      --accent: #176850;
+      --accent-dark: #104b3d;
+      --tint: #eaf5ee;
       --error: #963f2e;
       font: 15px/1.6 "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
     }
 
     *, *::before, *::after { box-sizing: border-box; }
     body { margin: 0; background: var(--paper); color: var(--ink); }
-    button, input { font: inherit; }
+    button, input, textarea, select { font: inherit; }
     button { cursor: pointer; }
     button:disabled { cursor: default; }
-    button:focus-visible, input:focus-visible, .option:has(input:focus-visible) {
+    :is(button, input, select, textarea, summary, a, [role="button"]):focus-visible, .option:has(input:focus-visible) {
       outline: 3px solid #427f72;
       outline-offset: 3px;
     }
 
-    .shell { width: min(1160px, calc(100% - 64px)); margin-inline: auto; }
+    .shell { width: min(1184px, calc(100% - 64px)); margin-inline: auto; }
     .masthead { border-bottom: 1px solid var(--line); background: var(--surface); }
-    .masthead-inner { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .masthead-inner { min-height: 64px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px 16px; }
     .brand, .local-badge { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
     .brand { font-size: 18px; font-weight: 700; letter-spacing: -.03em; }
-    .brand-mark { display: grid; place-items: center; width: 36px; height: 36px; color: var(--accent); }
-    .local-badge { font-size: 12px; color: var(--muted); }
+    .brand-mark { display: block; flex: 0 0 auto; width: 36px; height: 36px; }
+    .local-badge { justify-self: end; font-size: 12px; color: var(--accent-dark); }
+    .masthead .tool-tabs { border-color: var(--line); background: #f3f7f3; }
+    .masthead .tool-tabs [role="tab"] { color: var(--accent-dark); }
+    .masthead .tool-tabs [role="tab"]:hover:not(:disabled) { background: var(--tint); }
+    .masthead .tool-tabs [aria-selected="true"] { color: #fff; background: var(--accent); }
+    .masthead .tool-tabs [aria-selected="true"]:hover:not(:disabled) { color: #fff; background: var(--accent-dark); }
 
-    main { padding-block: 36px 28px; }
-    .hero { text-align: center; margin-bottom: 30px; }
-    h1 { margin: 0; font-size: clamp(1.8rem, 3.5vw, 2.5rem); line-height: 1.3; letter-spacing: -.04em; font-weight: 700; }
-    .hero-copy { color: var(--muted); margin: 9px 0 0; }
-    .layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(310px, 1fr); align-items: stretch; gap: 18px; }
-    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 23px; }
-    .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-    h2 { font-size: 20px; margin: 0; font-weight: 700; }
-    .count { font-size: 14px; font-weight: 600; white-space: nowrap; }
-    .material-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; }
+    html { scroll-padding-bottom: calc(var(--merge-dock-height, 0px) + 12px); }
+    main { padding-top: 20px; padding-bottom: calc(24px + var(--merge-dock-height, 0px)); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(310px, 350px); align-items: start; gap: 16px; }
+    #merge-panel { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: stretch; }
+    .panel { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 15px; padding: 20px; box-shadow: 0 5px 18px #173d2610; }
+    .panel-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    h2 { font-size: 17px; margin: 0; font-weight: 700; }
 
-    .drop-zone { display: grid; justify-items: center; gap: 5px; text-align: center; background: #fafbfa; border: 1px dashed #c8d1cb; border-radius: 9px; padding: 18px 12px; margin-bottom: 14px; }
+    .drop-zone { display: grid; place-content: center; justify-items: center; gap: 7px; min-height: 220px; text-align: center; background: #f5faf6; border: 1px dashed #91b4a3; border-radius: 12px; padding: 20px 12px; }
+    .drop-zone:hover:not([aria-disabled="true"]) { background: var(--tint); border-color: var(--accent); }
     .drop-zone.is-over { background: var(--tint); border-color: var(--accent); outline: 2px solid var(--accent); }
-    .upload-icon { display: grid; place-items: center; color: #8a9790; }
+    .upload-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 4px; border: 1px solid #d9e9df; border-radius: 13px; background: var(--surface); color: var(--accent); }
     .drop-zone p { margin: 0; }
-    .drop-title { font-size: 13px; color: var(--muted); }
-    .formats { font-size: 11px; color: #8b938e; }
-    .pick-button { display: flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); padding: 7px 13px; font-size: 13px; font-weight: 500; }
-    #pick-button { border-color: #719f8d; color: var(--accent); font-weight: 600; }
-    .pick-button:hover:not(:disabled), .icon-button:hover:not(:disabled) { background: var(--tint); border-color: var(--accent); }
+    .drop-title { font-size: 16px; font-weight: 600; }
+    .formats { font-size: 12px; color: var(--muted); }
+    .drop-zone.is-compact { min-height: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; text-align: left; padding: 12px; gap: 10px 16px; }
+    .drop-zone.is-compact .upload-icon, .drop-zone.is-compact .formats { display: none; }
+    .drop-zone.is-compact .drop-title { font-size: 13px; }
+    #drop-zone { cursor: pointer; margin-top: 12px; }
+    #drop-zone.is-compact { justify-content: center; min-height: 62px; }
+    #drop-zone[aria-disabled="true"] { cursor: default; }
+    .pick-button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 6px 12px; font-size: 13px; font-weight: 600; }
+    #pick-button, .split-pick { border: 1px solid var(--accent); color: white; background: var(--accent); }
+    #pick-button:hover:not(:disabled), .split-drop:hover .split-pick { background: var(--accent-dark); border-color: var(--accent-dark); }
+    #paste-button { color: var(--accent-dark); }
+    .pick-button:hover:not(:disabled), .icon-button:hover:not(:disabled) { background: var(--tint); border-color: #9bb9a9; }
     .pick-button:disabled { opacity: .45; }
     .import-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    .list-tools { display: flex; gap: 4px; margin-left: auto; }
-    .list-tools .text-button { padding-inline: 7px; border-color: transparent; color: var(--muted); background: transparent; }
-    .text-button { padding: 5px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; color: var(--accent-dark); font-size: 12px; }
+    .list-tools { display: flex; gap: 5px; }
+    .list-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px; margin-bottom: 8px; }
+    .text-button { min-height: 32px; padding: 5px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; color: var(--accent-dark); font-size: 12px; }
     .text-button:hover:not(:disabled) { background: var(--tint); }
     .text-button:disabled { opacity: .45; }
 
-    .order-hint { margin: 10px 0; color: var(--muted); font-size: 11px; }
-    .empty-state { margin: 18px 0; text-align: center; color: var(--muted); font-size: 12px; }
-    .preview-hint { color: var(--muted); font-size: 11px; margin: 12px 0 0; }
+    .order-hint { margin: 0; color: var(--muted); font-size: 12px; }
     [hidden] { display: none !important; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-    .image-list { margin: -3px; padding: 3px; list-style: none; display: grid; max-height: 360px; overflow: auto; }
-    .image-row { display: grid; grid-template-columns: 30px 64px minmax(0, 1fr) auto; align-items: center; gap: 12px; position: relative; min-height: 88px; border-bottom: 1px solid #edf0ed; padding: 11px 1px; }
+    .image-list { margin: 0; padding: 4px; list-style: none; display: grid; max-height: min(56vh, 520px); overflow: auto; border: 1px solid var(--line); border-radius: 11px; }
+    .image-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-height: 70px; border-bottom: 1px solid #edf0ed; padding: 7px; }
     .image-row:last-child { border-bottom: 0; }
+    .image-row[data-selected="true"] { border-radius: 7px; background: #e5f2e9; box-shadow: inset 3px 0 var(--accent); }
     .image-row.dragging { opacity: .48; }
     .image-row.drop-before { box-shadow: 0 -3px 0 var(--accent); }
     .image-row.drop-after { box-shadow: 0 3px 0 var(--accent); }
     .drag-handle { display: flex; align-items: center; gap: 3px; font-size: 11px; line-height: 1; color: var(--muted); cursor: grab; }
     .drag-handle[draggable="false"] { cursor: default; }
-    .thumbnail-button { width: 64px; height: 64px; border: 0; border-radius: 7px; padding: 2px; background: #f1f3f1; overflow: hidden; }
+    .file-preview-button { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 4px; text-align: left; background: transparent; border: 0; border-radius: 7px; color: var(--ink); }
+    .file-preview-button:hover:not(:disabled) { background: #d5eade80; }
+    .thumbnail-frame { display: block; width: 50px; height: 50px; border: 1px solid var(--line); border-radius: 7px; padding: 2px; background: #f1f5f2; overflow: hidden; }
     .thumbnail { width: 100%; height: 100%; object-fit: contain; display: block; }
-    .file-name { display: block; font-size: 13px; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .file-meta { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); }
+    .file-name { display: block; font-size: 13px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .file-meta { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
     .row-actions { display: flex; gap: 4px; }
-    .icon-button { width: 28px; height: 32px; padding: 0; display: grid; place-items: center; border: 1px solid transparent; background: var(--surface); color: #7a847d; border-radius: 6px; }
+    .icon-button { width: 32px; height: 34px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 7px; }
     .icon-button:disabled { opacity: .35; }
     .icon-button[data-action="remove"]:hover:not(:disabled) { background: #fff0eb; border-color: #c7a498; }
 
     fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
-    legend, .input-label { font-size: 13px; font-weight: 500; margin-bottom: 10px; padding: 0; }
+    legend, .input-label { font-size: 13px; font-weight: 600; margin-bottom: 7px; padding: 0; }
     .options { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-    .option { display: flex; align-items: center; gap: 8px; position: relative; border: 1px solid var(--line); border-radius: 7px; padding: 10px; color: var(--ink); font-size: 12px; cursor: pointer; }
-    .option:has(input:checked) { border-color: #b1d2c1; color: var(--accent-dark); background: var(--tint); }
+    .option { display: flex; align-items: center; gap: 8px; min-height: 39px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--ink); font-size: 13px; cursor: pointer; }
+    .option:has(input:checked) { border-color: #97bdab; color: var(--accent-dark); background: var(--tint); }
     .option input { margin: 0; accent-color: var(--accent); }
     .option:has(input:disabled) { cursor: default; opacity: .65; }
-    .option-copy { margin: 10px 0 25px; min-height: 2.9em; color: var(--muted); font-size: 11px; }
-    .extra-settings { margin-bottom: 20px; display: grid; gap: 14px; }
-    .setting-select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); font: inherit; font-size: 12px; }
-    .setting-help { margin: 5px 0 0; font-size: 11px; color: var(--muted); }
+    .option-copy { margin: 7px 0 15px; color: var(--muted); font-size: 12px; }
+    .setting-select { width: 100%; min-height: 38px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; }
+    .setting-help { margin: 5px 0 0; font-size: 12px; color: var(--muted); }
     .export-actions { display: grid; gap: 8px; margin-top: 9px; }
     #retry-button, #cancel-button { justify-content: center; width: 100%; }
     #invalid-panel { border: 1px solid #e4c5b8; background: #fff8f4; padding: 12px; border-radius: 8px; margin-top: 12px; font-size: 12px; }
@@ -105,59 +117,81 @@
     .image-row[data-invalid="true"] { background: #fff8f4; }
     .file-meta[data-invalid="true"] { color: var(--error); }
     .pdf-thumbnail { display: grid; place-content: center; width: 100%; height: 100%; color: #ad493e; font: 700 15px/1.2 system-ui, sans-serif; }
-    #pdf-preview-info { text-align: center; padding: 36px 20px; color: var(--muted); }
-    #pdf-preview-info strong { display: block; color: #ad493e; font-size: 32px; margin-bottom: 12px; }
     .input-label { display: block; }
-    .filename-field { display: flex; align-items: stretch; margin-bottom: 32px; }
-    .filename-field input { min-width: 0; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-right: 0; border-radius: 8px 0 0 8px; color: var(--ink); background: var(--surface); }
+    .filename-field { display: flex; align-items: stretch; margin-bottom: 14px; }
+    .filename-field input { min-width: 0; width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-right: 0; border-radius: 8px 0 0 8px; color: var(--ink); background: var(--surface); font-size: 13px; }
     .filename-field input:focus-visible { z-index: 1; }
+    .merge-more { min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: #f8faf8; }
+    .merge-more summary { padding: 7px 9px; color: var(--accent-dark); font-size: 12px; font-weight: 600; cursor: pointer; }
+    .merge-more summary:hover { background: var(--tint); border-radius: 9px; }
+    .merge-setting-summary { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+    .merge-settings-body { position: absolute; inset: auto 0 calc(100% + 8px); max-height: max(96px, calc(100dvh - var(--merge-dock-height, 84px) - 24px)); overflow-y: auto; overscroll-behavior: contain; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px #173d262e; }
+    .merge-advanced-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+    .merge-advanced-fields .option-copy { margin-bottom: 0; }
+    #merge-export-dock { position: fixed; inset: auto 0 0; z-index: 5; padding: 9px 0 calc(9px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 18px #173d2610; }
+    .merge-dock-inner { position: relative; }
+    .merge-save-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 320px) auto; align-items: center; gap: 9px 16px; }
+    .merge-save-context { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+    .merge-save-name { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .merge-save-name .input-label { white-space: nowrap; margin: 0; }
+    .merge-export-dock .filename-field { flex: 1; min-width: 0; margin-bottom: 0; }
+    #merge-output { display: contents; }
+    #merge-dock-feedback { max-height: min(120px, 28vh); overflow-y: auto; }
+    #merge-dock-feedback > :not([hidden]):not(:empty) { margin: 0 0 8px; }
+    .merge-export-summary { margin: 0; color: var(--muted); font-size: 12px; }
+    .merge-save-actions { display: flex; gap: 8px; }
+    .merge-save-actions .export-button { min-width: 130px; }
+    .merge-save-actions #cancel-button { width: auto; flex-shrink: 0; }
     .suffix { display: grid; place-items: center; border: 1px solid var(--line); border-radius: 0 8px 8px 0; padding-inline: 10px; background: #f6f7f3; color: var(--muted); font-size: 12px; }
-    .export-button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 12px; border: 0; border-radius: 7px; color: white; background: var(--accent); font-weight: 600; }
+    .export-button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; padding: 10px; border: 0; border-radius: 9px; color: white; background: var(--accent); font-weight: 600; }
     .export-button:hover:not(:disabled) { background: var(--accent-dark); }
-    .export-button:disabled { background: #e9ece6; color: #63746b; }
+    .export-button:disabled { background: #e6ede8; color: #53665c; }
     .progress-box { margin-top: 10px; }
     .progress-box progress { display: block; width: 100%; height: 8px; accent-color: var(--accent); }
-    .export-hint { margin: 9px 0 0; text-align: center; color: var(--muted); font-size: 11px; }
-    .notice { margin: 9px 0 0; font-size: 12px; color: var(--accent-dark); overflow-wrap: anywhere; }
+    .notice { margin: 9px 0 0; font-size: 13px; color: var(--accent-dark); overflow-wrap: anywhere; }
     .notice:empty { display: none; }
     .notice[data-tone="error"] { color: var(--error); }
-    #preview-dialog { width: min(900px, calc(100% - 32px)); max-height: 92vh; padding: 20px; border: 1px solid var(--line); border-radius: 14px; color: var(--ink); background: var(--surface); }
-    #preview-dialog::backdrop { background: #172b2bb3; }
-    .preview-heading { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-    #preview-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
-    #preview-close { flex-shrink: 0; white-space: nowrap; }
-    .preview-stage { height: min(56vh, 520px); display: grid; place-items: center; background: #f1f2ee; border-radius: 8px; overflow: hidden; }
-    #preview-canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+    .preview-heading { margin: 0 0 12px; }
+    #preview-title { margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
+    .preview-stage { height: clamp(230px, 54vh, 515px); display: flex; align-items: center; justify-content: center; padding: 14px; background: #eef3ef; border-radius: 10px; overflow: hidden; }
+    #preview-empty { margin: 0; text-align: center; color: var(--muted); font-size: 13px; }
+    #preview-canvas { display: block; min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; box-shadow: 0 3px 12px #173d2622; }
     #preview-canvas.is-cropping { cursor: crosshair; touch-action: none; }
     .crop-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
     .crop-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; margin-block: 8px; }
     .crop-presets label { font-size: 11px; color: var(--muted); }
     .crop-presets input { width: 100%; border: 1px solid var(--line); border-radius: 5px; padding: 5px; }
-    .preview-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-    .preview-navigation { display: flex; align-items: center; gap: 10px; }
+    #preview-edit-actions { margin-top: 12px; }
+    .preview-navigation { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
     #preview-position { color: var(--muted); font-size: 12px; }
     .footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-top: 17px; color: var(--muted); font-size: 12px; }
 
-    @media (max-width: 760px) {
+    @media (max-width: 780px) {
       .shell { width: calc(100% - 32px); }
-      .masthead-inner { min-height: 58px; }
-      main { padding-block: 32px 28px; }
-      .hero { margin-bottom: 20px; }
-      .layout { grid-template-columns: 1fr; gap: 13px; }
+      .masthead-inner { min-height: 58px; grid-template-columns: 1fr auto; padding-block: 9px; }
+      .masthead .tool-tabs { grid-area: 2 / 1 / auto / -1; width: 100%; }
+      .masthead .tool-tabs [role="tab"] { flex: 1; }
+      main { padding-top: 14px; }
+      .layout, #merge-panel { grid-template-columns: minmax(0, 1fr); gap: 12px; }
       .panel { padding: 16px; }
       .image-list { max-height: 300px; }
-      .hero-copy { font-size: 13px; }
+      .drop-zone { min-height: 187px; }
+      .merge-advanced-fields { grid-template-columns: 1fr; }
+      .merge-save-row { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+      .merge-save-context { justify-content: space-between; }
+      .merge-save-actions { grid-column: 1 / -1; }
+      .preview-stage { height: min(46vh, 340px); }
     }
     @media (max-width: 390px) {
       .shell { width: calc(100% - 22px); }
       .panel { padding: 12px; }
-      .image-row { gap: 7px; grid-template-columns: 24px 44px minmax(0, 1fr) auto; }
-      .thumbnail-button { width: 44px; height: 44px; }
-      .icon-button { width: 24px; }
-      .row-actions { gap: 1px; }
+      .image-row { gap: 4px; padding: 7px 4px; grid-template-columns: 24px minmax(0, 1fr) auto; }
+      .file-preview-button { grid-template-columns: 40px minmax(0, 1fr); gap: 6px; padding: 3px; }
+      .thumbnail-frame { width: 40px; height: 43px; }
+      .icon-button { width: 28px; }
+      .row-actions { gap: 2px; }
       .file-name { font-size: 12px; }
-      .material-toolbar { gap: 12px; }
-      .list-tools { width: 100%; justify-content: flex-end; }
+      .list-tools .text-button { padding-inline: 7px; }
     }
     /* SPLIT_STYLES */
   </style>
@@ -165,7 +199,6 @@
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
     <defs>
-      <symbol id="icon-brand" viewBox="0 0 24 24"><path d="m3 7 9-4 9 4-9 4-9-4Zm0 5 9 4 9-4M3 17l9 4 9-4"/></symbol>
       <symbol id="icon-upload" viewBox="0 0 24 24"><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3M12 16V4m-5 5 5-5 5 5"/></symbol>
       <symbol id="icon-download" viewBox="0 0 24 24"><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3M12 4v12m-5-5 5 5 5-5"/></symbol>
       <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -177,131 +210,144 @@
   </svg>
   <header class="masthead">
     <div class="shell masthead-inner">
-      <div class="brand"><span class="brand-mark"><svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-brand"/></svg></span>多图转 PDF</div>
-      <span class="local-badge">离线运行 · 文件留在本机</span>
+      <div class="brand"><!-- APP_BRAND_ICON -->多图转 PDF</div>
+      <div class="tool-tabs" role="tablist" aria-label="选择处理方式">
+        <button type="button" role="tab" id="merge-tab" aria-controls="merge-panel" aria-selected="true">合并文件</button>
+        <button type="button" role="tab" id="split-tab" aria-controls="split-panel" aria-selected="false" tabindex="-1">拆分 / 转图片</button>
+      </div>
+      <span class="local-badge">本机处理</span>
     </div>
   </header>
   <main class="shell">
-    <div class="hero">
-      <h1 id="tool-heading">图片与 PDF 合并</h1>
-      <p class="hero-copy" id="tool-description">消费截图、发票 PDF，按顺序整理成一份文件</p>
-    </div>
-    <div class="tool-tabs" role="tablist" aria-label="选择处理方式">
-      <button type="button" role="tab" id="merge-tab" aria-controls="merge-panel" aria-selected="true">图片 / PDF 合并</button>
-      <button type="button" role="tab" id="split-tab" aria-controls="split-panel" aria-selected="false" tabindex="-1">PDF 拆分 / 转图片 <span class="new-badge">新</span></button>
-    </div>
+    <h1 class="sr-only" id="tool-heading">图片与 PDF 合并</h1>
     <div class="layout" id="merge-panel" role="tabpanel" aria-labelledby="merge-tab">
-      <section class="panel" aria-labelledby="images-heading">
+      <section class="panel" id="merge-workspace" aria-labelledby="images-heading">
         <div class="panel-heading">
-          <h2 class="sr-only" id="images-heading">待合并文件</h2>
-          <span class="count" id="image-count" aria-live="polite">0 个文件</span>
-        </div>
-        <div class="material-toolbar">
+          <h2 id="images-heading">文件顺序</h2>
           <div class="import-actions">
-            <button class="pick-button" type="button" id="pick-button"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="#icon-plus"/></svg>选择文件</button>
+            <button class="pick-button" type="button" id="pick-button"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="#icon-plus"/></svg>添加文件</button>
             <button class="pick-button" type="button" id="paste-button">粘贴截图</button>
           </div>
-          <div class="list-tools" id="list-tools" hidden>
+        </div>
+        <div class="list-toolbar" id="list-tools" hidden>
+          <p class="order-hint">拖动序号或用箭头排序</p>
+          <div class="list-tools">
             <button class="text-button" type="button" id="sort-button">按文件名排序</button>
             <button class="text-button" type="button" id="clear-button">清空</button>
           </div>
         </div>
+        <ol class="image-list" id="image-list" aria-label="PDF 页面顺序" hidden></ol>
         <div class="drop-zone" id="drop-zone">
           <span class="upload-icon"><svg width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-upload"/></svg></span>
-          <p class="drop-title">拖入图片或 PDF，也可按 Ctrl+V 或 ⌘V 粘贴截图</p>
+          <p class="drop-title" id="merge-drop-title">拖入图片或 PDF</p>
           <p class="formats">JPG · PNG · WebP · BMP · PDF</p>
         </div>
         <input type="file" id="file-input" multiple accept=".jpg,.jpeg,.jfif,.png,.webp,.bmp,.pdf,image/jpeg,image/png,image/webp,image/bmp,application/pdf" hidden>
         <p class="notice" id="file-notice" role="status"></p>
-        <p class="order-hint" id="order-hint" hidden>拖动序号或使用箭头调整页序</p>
-        <ol class="image-list" id="image-list" aria-label="PDF 页面顺序" hidden></ol>
-        <p class="empty-state" id="empty-state">图片与 PDF 可混合添加，按列表顺序合并。</p>
-        <p class="preview-hint">点击图片可预览、裁剪和旋转。PDF 整份保留页面与文字。</p>
       </section>
-
-      <section class="panel" aria-labelledby="export-heading">
-        <div class="panel-heading"><h2 id="export-heading">导出设置</h2></div>
-        <fieldset id="page-options" aria-describedby="option-copy">
-          <legend>图片页面规格</legend>
-          <div class="options">
-            <label class="option"><input type="radio" name="page-mode" id="page-auto" value="auto" checked>A4 自动方向</label>
-            <label class="option"><input type="radio" name="page-mode" id="page-portrait" value="portrait">A4 竖版</label>
-            <label class="option"><input type="radio" name="page-mode" id="page-landscape" value="landscape">A4 横版</label>
-            <label class="option"><input type="radio" name="page-mode" id="page-image" value="image">按图片比例</label>
+      <section class="panel" id="merge-preview-panel" aria-labelledby="preview-heading" tabindex="-1">
+        <div class="preview-heading">
+          <h2 id="preview-heading">预览</h2>
+          <p id="preview-title" hidden></p>
+        </div>
+        <div class="preview-stage">
+          <canvas id="preview-canvas" aria-label="所选文件预览" hidden></canvas>
+          <p id="preview-empty">选择左侧文件预览</p>
+        </div>
+        <p class="notice" id="preview-notice" role="status"></p>
+        <div class="preview-navigation" id="preview-navigation" hidden>
+          <button class="text-button" type="button" id="preview-prev" aria-label="预览上一页">上一页</button>
+          <span id="preview-position" aria-live="polite"></span>
+          <button class="text-button" type="button" id="preview-next" aria-label="预览下一页">下一页</button>
+        </div>
+        <div class="import-actions" id="preview-edit-actions" hidden>
+          <button class="text-button" type="button" id="rotate-button">顺时针旋转 90°</button>
+          <button class="text-button" type="button" id="crop-button">裁剪</button>
+          <button class="text-button" type="button" id="reset-crop-button" hidden>恢复完整图片</button>
+        </div>
+        <div id="crop-controls" hidden>
+          <p class="setting-help">拖动选出保留区域，或设置四边裁去的百分比。</p>
+          <div class="crop-presets">
+            <label>左边 %<input id="crop-left" type="number" min="0" max="99" step="0.1" value="0"></label>
+            <label>右边 %<input id="crop-right" type="number" min="0" max="99" step="0.1" value="0"></label>
+            <label>上边 %<input id="crop-top" type="number" min="0" max="99" step="0.1" value="0"></label>
+            <label>下边 %<input id="crop-bottom" type="number" min="0" max="99" step="0.1" value="0"></label>
           </div>
-        </fieldset>
-        <p class="option-copy" id="option-copy">图片按方向选择横版或竖版，等比居中。PDF 保留原页面尺寸。</p>
-        <div class="extra-settings">
-          <div>
-            <label class="input-label" for="quality-mode">画质与体积</label>
-            <select class="setting-select" id="quality-mode">
-              <option value="balanced">均衡（推荐）</option>
-              <option value="original">保留原图清晰度</option>
-              <option value="small">更小文件</option>
-            </select>
-            <p class="setting-help" id="quality-help">适合日常阅读和打印。</p>
-          </div>
-          <div>
-            <label class="input-label" for="long-image-mode">长图处理</label>
-            <select class="setting-select" id="long-image-mode">
-              <option value="single">每张图片一页</option>
-              <option value="split">长图按 A4 竖版分页</option>
-            </select>
-            <p class="setting-help">分页模式按页宽保留内容，适合聊天记录和网页截图。</p>
+          <div class="crop-tools">
+            <button class="pick-button" type="button" id="apply-crop-button">确认裁剪</button>
+            <button class="text-button" type="button" id="cancel-crop-button">取消裁剪</button>
           </div>
         </div>
-        <label class="input-label" for="pdf-name">文件名</label>
-        <div class="filename-field"><input id="pdf-name" type="text" value="合并文件" placeholder="合并文件" maxlength="80" autocomplete="off" spellcheck="false"><span class="suffix" aria-hidden="true">.pdf</span></div>
-        <button class="export-button" type="button" id="export-button" disabled><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-download"/></svg><span id="export-label">生成并下载 PDF</span></button>
-        <div class="progress-box" id="progress-box" hidden><progress id="progress" value="0" max="1" aria-label="生成进度"></progress></div>
-        <div class="export-actions">
-          <button class="text-button" id="cancel-button" type="button" hidden>取消生成</button>
-          <button class="text-button" id="retry-button" type="button" hidden>再次下载已生成的 PDF</button>
-        </div>
-        <div id="invalid-panel" hidden>
-          <p id="invalid-summary"></p>
-          <button class="text-button" id="skip-invalid-button" type="button">跳过无法读取的图片并生成</button>
-        </div>
-        <p class="notice" id="notice" role="status"></p>
-        <p class="export-hint">透明区域会以白底显示。</p>
       </section>
+      <div id="merge-output" hidden>
+        <div class="merge-export-dock" id="merge-export-dock" aria-label="合并保存栏">
+          <div class="shell merge-dock-inner">
+            <div id="merge-dock-feedback">
+              <div class="progress-box" id="progress-box" hidden><progress id="progress" value="0" max="1" aria-label="生成进度"></progress></div>
+              <div id="invalid-panel" hidden>
+                <p id="invalid-summary"></p>
+                <button class="text-button" id="skip-invalid-button" type="button">跳过异常文件并生成</button>
+              </div>
+              <p class="notice" id="notice" role="status"></p>
+              <button class="text-button" id="retry-button" type="button" hidden>再次下载已生成的 PDF</button>
+            </div>
+            <div class="merge-save-row">
+              <div class="merge-save-context">
+                <p class="merge-export-summary" id="merge-export-summary" role="status"></p>
+                <details class="merge-more" id="merge-more">
+                  <summary id="merge-options-summary">更多设置</summary>
+                  <div class="merge-settings-body">
+                    <p class="merge-setting-summary" id="merge-setting-summary">A4 自动 · 均衡</p>
+                    <div class="merge-advanced-fields">
+                      <div>
+                        <fieldset id="page-options" aria-describedby="option-copy">
+                          <legend>图片页面规格</legend>
+                          <div class="options">
+                            <label class="option"><input type="radio" name="page-mode" id="page-auto" value="auto" checked>A4 自动方向</label>
+                            <label class="option"><input type="radio" name="page-mode" id="page-portrait" value="portrait">A4 竖版</label>
+                            <label class="option"><input type="radio" name="page-mode" id="page-landscape" value="landscape">A4 横版</label>
+                            <label class="option"><input type="radio" name="page-mode" id="page-image" value="image">按图片比例</label>
+                          </div>
+                        </fieldset>
+                        <p class="option-copy" id="option-copy">图片按方向选择横版或竖版，等比居中。PDF 保留原页面尺寸。</p>
+                      </div>
+                      <div>
+                        <label class="input-label" for="quality-mode">画质与体积</label>
+                        <select class="setting-select" id="quality-mode">
+                          <option value="balanced">均衡（推荐）</option>
+                          <option value="original">保留原图清晰度</option>
+                          <option value="small">更小文件</option>
+                        </select>
+                        <p class="setting-help" id="quality-help">适合日常阅读和打印。</p>
+                      </div>
+                      <div>
+                        <label class="input-label" for="long-image-mode">长图处理</label>
+                        <select class="setting-select" id="long-image-mode">
+                          <option value="single">每张图片一页</option>
+                          <option value="split">长图按 A4 竖版分页</option>
+                        </select>
+                        <p class="setting-help">分页模式按页宽保留内容，适合聊天记录和网页截图。</p>
+                      </div>
+                    </div>
+                  </div>
+                </details>
+              </div>
+              <div class="merge-save-name">
+                <label class="input-label" for="pdf-name">文件名</label>
+                <div class="filename-field"><input id="pdf-name" type="text" value="合并文件" placeholder="合并文件" maxlength="80" autocomplete="off" spellcheck="false"><span class="suffix" aria-hidden="true">.pdf</span></div>
+              </div>
+              <div class="merge-save-actions">
+                <button class="export-button" type="button" id="export-button" disabled><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-download"/></svg><span id="export-label">下载 PDF</span></button>
+                <button class="text-button" id="cancel-button" type="button" hidden>取消生成</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
     <!-- SPLIT_PANEL -->
-    <div class="footer"><span>双击本文件，即可在浏览器中离线使用。</span><span>均衡与更小文件模式会压缩图片。</span></div>
+    <div class="footer"><span>双击本文件，即可在浏览器中离线使用。</span><!-- WEB_DOWNLOAD --></div>
   </main>
-  <dialog id="preview-dialog" aria-labelledby="preview-title">
-    <div class="preview-heading">
-      <h2 id="preview-title">图片预览</h2>
-      <button class="text-button" type="button" id="preview-close">关闭</button>
-    </div>
-    <div class="preview-stage"><canvas id="preview-canvas" aria-label="图片预览"></canvas><div id="pdf-preview-info" hidden><strong>PDF</strong><p id="pdf-preview-details"></p><p>整份文档按列表顺序合并，保留原页面尺寸、文字和图形。</p><p>数字签名与表单交互请以原文件为准。</p></div></div>
-    <p class="notice" id="preview-notice" role="status"></p>
-    <div class="preview-actions">
-      <div class="import-actions">
-        <button class="text-button" type="button" id="rotate-button">顺时针旋转 90°</button>
-        <button class="text-button" type="button" id="crop-button">裁剪</button>
-        <button class="text-button" type="button" id="reset-crop-button" hidden>恢复完整图片</button>
-      </div>
-      <div class="preview-navigation">
-        <button class="text-button" type="button" id="preview-prev">上一张</button>
-        <span id="preview-position"></span>
-        <button class="text-button" type="button" id="preview-next">下一张</button>
-      </div>
-    </div>
-    <div id="crop-controls" hidden>
-      <p class="setting-help">拖动选出保留区域，也可设置四边裁去的百分比。确认后用于预览和导出。</p>
-      <div class="crop-presets">
-        <label>左边 %<input id="crop-left" type="number" min="0" max="99" step="0.1" value="0"></label>
-        <label>右边 %<input id="crop-right" type="number" min="0" max="99" step="0.1" value="0"></label>
-        <label>上边 %<input id="crop-top" type="number" min="0" max="99" step="0.1" value="0"></label>
-        <label>下边 %<input id="crop-bottom" type="number" min="0" max="99" step="0.1" value="0"></label>
-      </div>
-      <div class="crop-tools">
-        <button class="pick-button" type="button" id="apply-crop-button">确认裁剪</button>
-        <button class="text-button" type="button" id="cancel-crop-button">取消裁剪</button>
-      </div>
-    </div>
-  </dialog>
   <noscript><p class="shell">请启用浏览器的 JavaScript 以使用此工具。</p></noscript>
 
   <!-- PDF_LIBRARY -->
@@ -310,6 +356,7 @@
 
   /* PDF_ENGINE */
   /* PDF_SPLIT_ENGINE */
+  /* MERGE_PREVIEW */
 
   const fileInput = document.querySelector('#file-input');
   const dropZone = document.querySelector('#drop-zone');
@@ -320,9 +367,13 @@
   const listTools = document.querySelector('#list-tools');
   const fileNotice = document.querySelector('#file-notice');
   const imageList = document.querySelector('#image-list');
-  const imageCount = document.querySelector('#image-count');
-  const orderHint = document.querySelector('#order-hint');
-  const emptyState = document.querySelector('#empty-state');
+  const mergeDropTitle = document.querySelector('#merge-drop-title');
+  const mergePanel = document.querySelector('#merge-panel');
+  const mergeOutput = document.querySelector('#merge-output');
+  const mergeExportDock = document.querySelector('#merge-export-dock');
+  const mergeMore = document.querySelector('#merge-more');
+  const mergeSettingSummary = document.querySelector('#merge-setting-summary');
+  const mergeExportSummary = document.querySelector('#merge-export-summary');
   const pageOptions = document.querySelector('#page-options');
   const optionCopy = document.querySelector('#option-copy');
   const pdfName = document.querySelector('#pdf-name');
@@ -339,20 +390,7 @@
   const invalidPanel = document.querySelector('#invalid-panel');
   const invalidSummary = document.querySelector('#invalid-summary');
   const skipInvalidButton = document.querySelector('#skip-invalid-button');
-  const previewDialog = document.querySelector('#preview-dialog');
-  const previewCanvas = document.querySelector('#preview-canvas');
-  const previewTitle = document.querySelector('#preview-title');
-  const previewPosition = document.querySelector('#preview-position');
-  const previewNotice = document.querySelector('#preview-notice');
-  const previewPrev = document.querySelector('#preview-prev');
-  const previewNext = document.querySelector('#preview-next');
-  const rotateButton = document.querySelector('#rotate-button');
-  const cropButton = document.querySelector('#crop-button');
-  const resetCropButton = document.querySelector('#reset-crop-button');
-  const cropControls = document.querySelector('#crop-controls');
-  const pdfPreviewInfo = document.querySelector('#pdf-preview-info');
-  const pdfPreviewDetails = document.querySelector('#pdf-preview-details');
-  const cropInputs = ['left', 'right', 'top', 'bottom'].map(edge => document.querySelector(`#crop-${edge}`));
+  const mergePreviewPanel = document.querySelector('#merge-preview-panel');
   const desktopHost = window.chrome?.webview;
   const filenameOrder = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 
@@ -368,17 +406,42 @@
   let busy = false;
   let draggedRow = null;
   let dropTarget = null;
-  let previewId = null;
-  let previewRequest = 0;
   let readingClipboard = false;
   let clipboardRequest = 0;
   let pasteSequence = 0;
-  let previewImage = null;
-  let cropEditing = false;
-  let draftCrop = null;
-  let cropStart = null;
   let exportController = null;
   let cachedPdf = null;
+  const mergePreview = window.TuyeMergePreview.create({
+    elements: {
+      panel: mergePreviewPanel,
+      title: document.querySelector('#preview-title'),
+      canvas: document.querySelector('#preview-canvas'),
+      empty: document.querySelector('#preview-empty'),
+      notice: document.querySelector('#preview-notice'),
+      pdfControls: document.querySelector('#preview-navigation'),
+      pdfPrevious: document.querySelector('#preview-prev'),
+      pdfNext: document.querySelector('#preview-next'),
+      pdfPosition: document.querySelector('#preview-position'),
+      imageControls: document.querySelector('#preview-edit-actions'),
+      rotateButton: document.querySelector('#rotate-button'),
+      cropButton: document.querySelector('#crop-button'),
+      resetCropButton: document.querySelector('#reset-crop-button'),
+      cropControls: document.querySelector('#crop-controls'),
+      cropInputs: ['left', 'right', 'top', 'bottom'].map(edge => document.querySelector(`#crop-${edge}`)),
+      applyCropButton: document.querySelector('#apply-crop-button'),
+      cancelCropButton: document.querySelector('#cancel-crop-button'),
+    },
+    getItems: () => items,
+    isBusy: () => busy,
+    inspectPdf: (file, options) => window.TuyeSplit.inspectPdf(file, options),
+    getRenderer: () => window.TuyePdfRenderer,
+    onEdit: () => { invalidateOutput(); renderList(); },
+    onSelect: refreshPreviewSelection,
+    onMetadata: refreshMergeMetadata,
+  });
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--merge-dock-height', `${mergeExportDock.offsetHeight}px`);
+  }).observe(mergeExportDock);
 
   function invalidateOutput() {
     cachedPdf = null;
@@ -386,6 +449,7 @@
     window.nativeReleasePdf?.();
     invalidPanel.hidden = true;
     setNotice(notice);
+    updateMergeOutputSummary();
   }
 
   function icon(name, size) {
@@ -411,10 +475,52 @@
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
+  function updateMergeOutputSummary() {
+    const parts = [`${items.length} 个文件`];
+    const canCountPages = items.every(item => item.validation !== 'error' &&
+      (item.type === 'pdf' ? item.pageCount > 0 : longImageMode.value !== 'split'));
+    const pages = cachedPdf?.pageCount ?? (canCountPages
+      ? items.reduce((total, item) => total + (item.type === 'pdf' ? item.pageCount : 1), 0)
+      : 0);
+    if (pages) parts.push(`${cachedPdf || items.every(item => item.validation === 'ready') ? '共' : '预计'} ${pages} 页`);
+    const summary = parts.join(' · ');
+    if (mergeExportSummary.textContent !== summary) mergeExportSummary.textContent = summary;
+  }
+
+  function updateMergeSettingSummary() {
+    const pageMode = pageOptions.querySelector('input:checked').value;
+    const pageLabel = { auto: 'A4 自动', portrait: 'A4 竖版', landscape: 'A4 横版', image: '按图片比例' }[pageMode];
+    const qualityLabel = { balanced: '均衡', original: '原图清晰度', small: '更小文件' }[qualityMode.value];
+    const parts = [pageLabel, qualityLabel];
+    if (longImageMode.value === 'split') parts.push('长图分页');
+    mergeSettingSummary.textContent = parts.join(' · ');
+  }
+
+  function describeMergeFile({ file, type, pageCount, rotation, crop, validation, validationMessage }) {
+    if (validation === 'error') return validationMessage || '无法读取，请移除或选择跳过';
+    return fileSize(file.size) + (type === 'pdf' ? ` · ${pageCount ? `${pageCount} 页` : '页数待检查'}` : '') +
+      (crop ? ' · 已裁剪' : '') + (rotation ? ` · 已旋转 ${rotation}°` : '');
+  }
+
+  function refreshMergeMetadata(item) {
+    const row = item && imageList.querySelector(`[data-id="${item.id}"]`);
+    if (row) row.querySelector('.file-meta').textContent = describeMergeFile(item);
+    updateMergeOutputSummary();
+  }
+
+  function refreshPreviewSelection(selectedId) {
+    for (const row of imageList.children) {
+      const selected = Number(row.dataset.id) === selectedId;
+      row.dataset.selected = String(selected);
+      row.querySelector('[data-action="preview"]').setAttribute('aria-pressed', String(selected));
+    }
+  }
+
   function renderList(focusId, focusAction) {
     const rows = document.createDocumentFragment();
     let focusButton;
-    items.forEach(({ id, file, url, type, pageCount, rotation, crop, validation, validationMessage }, index) => {
+    items.forEach((item, index) => {
+      const { id, file, url, type, rotation, validation, validationMessage } = item;
       const row = document.createElement('li');
       row.className = 'image-row';
       row.dataset.id = id;
@@ -426,43 +532,43 @@
       grip.title = '拖动调整顺序';
       grip.append(icon('grip', 15), String(index + 1));
 
-      const preview = document.createElement('img');
-      preview.className = 'thumbnail';
-      preview.alt = '';
-      preview.loading = 'lazy';
-      preview.decoding = 'async';
-      preview.draggable = false;
-      if (type !== 'pdf') preview.src = url;
-      preview.style.transform = `rotate(${rotation}deg)`;
       const previewButton = document.createElement('button');
       previewButton.type = 'button';
-      previewButton.className = 'thumbnail-button';
+      previewButton.className = 'file-preview-button';
       previewButton.dataset.action = 'preview';
-      previewButton.setAttribute('aria-label', `预览第 ${index + 1} 个文件`);
-      previewButton.title = '放大预览和旋转';
+      previewButton.setAttribute('aria-label', `预览 ${file.name}`);
       previewButton.disabled = busy;
+      const frame = document.createElement('span');
+      frame.className = 'thumbnail-frame';
       if (type === 'pdf') {
         const pdfIcon = document.createElement('span');
         pdfIcon.className = 'pdf-thumbnail';
         pdfIcon.textContent = 'PDF';
-        previewButton.append(pdfIcon);
-        previewButton.title = '查看 PDF 信息';
-      } else previewButton.append(preview);
+        frame.append(pdfIcon);
+      } else {
+        const preview = document.createElement('img');
+        preview.className = 'thumbnail';
+        preview.alt = '';
+        preview.loading = 'lazy';
+        preview.decoding = 'async';
+        preview.draggable = false;
+        preview.src = url;
+        preview.style.transform = `rotate(${rotation}deg)`;
+        frame.append(preview);
+      }
 
-      const info = document.createElement('div');
+      const info = document.createElement('span');
       const name = document.createElement('span');
       name.className = 'file-name';
       name.textContent = file.name;
       name.title = file.name;
       const meta = document.createElement('span');
       meta.className = 'file-meta';
-      meta.textContent = validation === 'error' ? validationMessage || '无法读取，请移除或选择跳过' :
-        fileSize(file.size) + (type === 'pdf' ? ` · ${pageCount || '待检查'} 页` : '') +
-        (crop ? ' · 已裁剪' : '') + (rotation ? ` · 已旋转 ${rotation}°` : '');
+      meta.textContent = describeMergeFile(item);
       meta.dataset.invalid = validation === 'error';
       if (validationMessage) meta.title = validationMessage;
-      preview.addEventListener('error', () => { meta.textContent = '图片无法预览'; }, { once: true });
       info.append(name, meta);
+      previewButton.append(frame, info);
 
       const actions = document.createElement('div');
       actions.className = 'row-actions';
@@ -472,26 +578,30 @@
         button.className = 'icon-button';
         button.dataset.action = action;
         button.title = label;
-        button.setAttribute('aria-label', `${label}第 ${index + 1} 张图片`);
+        button.setAttribute('aria-label', `${label}第 ${index + 1} 个文件`);
         button.disabled = busy || (action === 'up' && index === 0) || (action === 'down' && index === items.length - 1);
         button.append(icon(action, 16));
         actions.append(button);
         if (id === focusId && !button.disabled && (!focusButton || action === focusAction)) focusButton = button;
       }
 
-      row.append(grip, previewButton, info, actions);
+      row.append(grip, previewButton, actions);
       rows.append(row);
     });
     imageList.replaceChildren(rows);
     imageList.hidden = items.length === 0;
-    orderHint.hidden = imageList.hidden;
+    mergeOutput.hidden = imageList.hidden;
+    mergeMore.hidden = !items.some(item => item.type === 'image');
+    if (mergeMore.hidden) mergeMore.open = false;
+    updateMergeOutputSummary();
     listTools.hidden = imageList.hidden;
     sortButton.disabled = busy || items.length < 2;
     clearButton.disabled = busy || items.length === 0;
-    emptyState.hidden = !imageList.hidden;
-    const countText = `${items.length} 个文件`;
-    if (imageCount.textContent !== countText) imageCount.textContent = countText;
+    dropZone.classList.toggle('is-compact', items.length > 0);
+    mergeDropTitle.textContent = items.length ? '拖入更多图片或 PDF' : '拖入图片或 PDF';
     exportButton.disabled = busy || readingClipboard || items.length === 0;
+    mergePreview.sync();
+    refreshPreviewSelection(mergePreview.getSelectedId());
     if (focusId != null) (focusButton || pickButton).focus();
   }
 
@@ -524,215 +634,6 @@
     renderList(focusAction ? item.id : undefined, focusAction);
   }
 
-  async function updatePreview() {
-    const index = items.findIndex(item => item.id === previewId);
-    if (index < 0 || !previewDialog.open) return;
-    const item = items[index];
-    const request = ++previewRequest;
-    if (previewImage) previewImage.src = '';
-    previewImage = null;
-    cropEditing = false;
-    cropStart = null;
-    cropControls.hidden = true;
-    previewTitle.textContent = item.file.name;
-    previewTitle.title = item.file.name;
-    previewPosition.textContent = `${index + 1} / ${items.length}`;
-    previewPrev.disabled = index === 0;
-    previewNext.disabled = index === items.length - 1;
-    rotateButton.disabled = true;
-    cropButton.disabled = true;
-    rotateButton.hidden = item.type === 'pdf';
-    cropButton.hidden = item.type === 'pdf';
-    resetCropButton.hidden = item.type === 'pdf' || !item.crop;
-    previewCanvas.hidden = item.type === 'pdf';
-    pdfPreviewInfo.hidden = item.type !== 'pdf';
-    previewCanvas.width = previewCanvas.height = 1;
-    setNotice(previewNotice, '正在加载预览…');
-    if (item.type === 'pdf') {
-      try {
-        await validateItem(item);
-        if (request !== previewRequest) return;
-        pdfPreviewDetails.textContent = `${item.pageCount} 页 · ${fileSize(item.file.size)}`;
-        setNotice(previewNotice);
-        renderList();
-      } catch (error) {
-        if (request === previewRequest) setNotice(previewNotice, error.message, 'error');
-      }
-      return;
-    }
-    const image = new Image();
-    image.src = item.url;
-    try {
-      await image.decode();
-      if (request !== previewRequest || !previewDialog.open) return;
-      previewImage = image;
-      rotateButton.disabled = false;
-      cropButton.disabled = false;
-      renderPreviewFrame();
-      setNotice(previewNotice, item.rotation ? `已顺时针旋转 ${item.rotation}°，导出时应用此方向。` : '');
-    } catch {
-      if (request === previewRequest) setNotice(previewNotice, '图片无法预览，请检查文件是否能正常打开。', 'error');
-    } finally { if (previewImage !== image) image.src = ''; }
-  }
-
-  function renderPreviewFrame() {
-    const item = items.find(item => item.id === previewId);
-    if (!previewImage || !item || item.type === 'pdf') return;
-    const image = previewImage;
-    const crop = cropEditing ? { x: 0, y: 0, width: 1, height: 1 } : item.crop || { x: 0, y: 0, width: 1, height: 1 };
-    const x = Math.round(crop.x * image.naturalWidth);
-    const y = Math.round(crop.y * image.naturalHeight);
-    const sourceWidth = Math.max(1, Math.round((crop.x + crop.width) * image.naturalWidth) - x);
-    const sourceHeight = Math.max(1, Math.round((crop.y + crop.height) * image.naturalHeight) - y);
-    const rotation = cropEditing ? 0 : item.rotation;
-    const swap = rotation % 180 !== 0;
-    const width = swap ? sourceHeight : sourceWidth;
-    const height = swap ? sourceWidth : sourceHeight;
-    const scale = Math.min(1, 2048 / Math.max(width, height));
-    previewCanvas.width = Math.max(1, Math.round(width * scale));
-    previewCanvas.height = Math.max(1, Math.round(height * scale));
-    previewCanvas.classList.toggle('is-cropping', cropEditing);
-    const context = previewCanvas.getContext('2d');
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
-    context.save();
-    context.translate(previewCanvas.width / 2, previewCanvas.height / 2);
-    context.rotate(rotation * Math.PI / 180);
-    context.drawImage(image, x, y, sourceWidth, sourceHeight,
-      -sourceWidth * scale / 2, -sourceHeight * scale / 2, sourceWidth * scale, sourceHeight * scale);
-    context.restore();
-    if (cropEditing && draftCrop) {
-      const left = draftCrop.x * previewCanvas.width;
-      const top = draftCrop.y * previewCanvas.height;
-      const right = left + draftCrop.width * previewCanvas.width;
-      const bottom = top + draftCrop.height * previewCanvas.height;
-      context.fillStyle = '#172b2b99';
-      context.fillRect(0, 0, previewCanvas.width, top);
-      context.fillRect(0, bottom, previewCanvas.width, previewCanvas.height - bottom);
-      context.fillRect(0, top, left, bottom - top);
-      context.fillRect(right, top, previewCanvas.width - right, bottom - top);
-      context.strokeStyle = '#46cf9a';
-      context.lineWidth = Math.max(2, previewCanvas.width / 500);
-      context.strokeRect(left, top, right - left, bottom - top);
-    }
-  }
-
-  function syncCropInputs() {
-    const edges = [draftCrop.x, 1 - draftCrop.x - draftCrop.width, draftCrop.y, 1 - draftCrop.y - draftCrop.height];
-    cropInputs.forEach((input, index) => { input.value = (Math.max(0, edges[index]) * 100).toFixed(1); });
-  }
-
-  cropButton.addEventListener('click', () => {
-    const item = items.find(item => item.id === previewId);
-    if (!item || !previewImage) return;
-    draftCrop = { ...(item.crop || { x: 0, y: 0, width: 1, height: 1 }) };
-    cropEditing = true;
-    document.querySelector('#apply-crop-button').disabled = false;
-    cropControls.hidden = false;
-    rotateButton.disabled = true;
-    previewPrev.disabled = previewNext.disabled = true;
-    syncCropInputs();
-    renderPreviewFrame();
-    setNotice(previewNotice, '拖动选出需要保留的区域，裁剪以图片原始方向显示。');
-  });
-  for (const input of cropInputs) input.addEventListener('input', () => {
-    const [left, right, top, bottom] = cropInputs.map(input => Number(input.value) / 100);
-    if (![left, right, top, bottom].every(number => Number.isFinite(number) && number >= 0 && number < 1) ||
-        left + right >= 1 || top + bottom >= 1) {
-      setNotice(previewNotice, '两侧裁去的比例之和需要小于 100%。', 'error');
-      document.querySelector('#apply-crop-button').disabled = true;
-      return;
-    }
-    document.querySelector('#apply-crop-button').disabled = false;
-    draftCrop = { x: left, y: top, width: 1 - left - right, height: 1 - top - bottom };
-    renderPreviewFrame();
-    setNotice(previewNotice);
-  });
-  function canvasPoint(event) {
-    const box = previewCanvas.getBoundingClientRect();
-    return { x: Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)),
-      y: Math.min(1, Math.max(0, (event.clientY - box.top) / box.height)) };
-  }
-  previewCanvas.addEventListener('pointerdown', event => {
-    if (!cropEditing) return;
-    event.preventDefault();
-    cropStart = canvasPoint(event);
-    previewCanvas.setPointerCapture(event.pointerId);
-  });
-  previewCanvas.addEventListener('pointermove', event => {
-    if (!cropEditing || !cropStart) return;
-    const end = canvasPoint(event);
-    const x = Math.min(0.999, cropStart.x, end.x);
-    const y = Math.min(0.999, cropStart.y, end.y);
-    draftCrop = { x, y, width: Math.min(1 - x, Math.max(0.001, Math.abs(end.x - cropStart.x))),
-      height: Math.min(1 - y, Math.max(0.001, Math.abs(end.y - cropStart.y))) };
-    document.querySelector('#apply-crop-button').disabled = false;
-    syncCropInputs();
-    renderPreviewFrame();
-  });
-  previewCanvas.addEventListener('pointerup', () => { cropStart = null; });
-  previewCanvas.addEventListener('pointercancel', () => { cropStart = null; });
-  document.querySelector('#apply-crop-button').addEventListener('click', () => {
-    const item = items.find(item => item.id === previewId);
-    if (!item || !draftCrop) return;
-    item.crop = { ...draftCrop };
-    invalidateOutput();
-    renderList();
-    updatePreview();
-  });
-  document.querySelector('#cancel-crop-button').addEventListener('click', () => updatePreview());
-  resetCropButton.addEventListener('click', () => {
-    const item = items.find(item => item.id === previewId);
-    if (!item) return;
-    item.crop = null;
-    invalidateOutput();
-    renderList();
-    updatePreview();
-  });
-
-  function openPreview(id) {
-    previewId = id;
-    previewDialog.showModal();
-    updatePreview();
-  }
-
-  function movePreview(offset) {
-    const index = items.findIndex(item => item.id === previewId) + offset;
-    if (index < 0 || index >= items.length) return;
-    previewId = items[index].id;
-    updatePreview();
-  }
-
-  document.querySelector('#preview-close').addEventListener('click', () => previewDialog.close());
-  previewDialog.addEventListener('close', () => {
-    const opener = imageList.querySelector(`[data-id="${previewId}"] .thumbnail-button`);
-    previewId = null;
-    previewRequest++;
-    cropEditing = false;
-    cropStart = null;
-    if (previewImage) previewImage.src = '';
-    previewImage = null;
-    previewCanvas.width = previewCanvas.height = 1;
-    opener?.focus();
-  });
-  previewPrev.addEventListener('click', () => movePreview(-1));
-  previewNext.addEventListener('click', () => movePreview(1));
-  previewDialog.addEventListener('keydown', event => {
-    if (cropEditing) return;
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      event.preventDefault();
-      movePreview(event.key === 'ArrowLeft' ? -1 : 1);
-    }
-  });
-  rotateButton.addEventListener('click', () => {
-    const item = items.find(item => item.id === previewId);
-    if (!item || busy) return;
-    item.rotation = (item.rotation + 90) % 360;
-    invalidateOutput();
-    renderList();
-    updatePreview();
-  });
-
   sortButton.addEventListener('click', () => {
     if (busy) return;
     items.sort((left, right) => filenameOrder.compare(left.file.name, right.file.name));
@@ -742,9 +643,9 @@
   });
   clearButton.addEventListener('click', () => {
     if (busy) return;
-    if (previewDialog.open) previewDialog.close();
     for (const item of items) URL.revokeObjectURL(item.url);
     items.length = 0;
+    mergePreview.clear();
     invalidateOutput();
     clipboardRequest++;
     finishClipboard();
@@ -769,7 +670,7 @@
   }
 
   document.addEventListener('paste', event => {
-    if (busy || document.querySelector('#merge-panel').hidden) return;
+    if (busy || mergePanel.hidden) return;
     const images = Array.from(event.clipboardData?.items || [])
       .filter(item => /^image\/(png|jpeg|webp|bmp|x-ms-bmp)$/.test(item.type))
       .map(item => item.getAsFile()).filter(Boolean);
@@ -842,6 +743,9 @@
   }
 
   pickButton.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('click', event => {
+    if (!busy && !event.target.closest('button')) fileInput.click();
+  });
   fileInput.addEventListener('change', () => {
     addFiles(fileInput.files);
     fileInput.value = '';
@@ -875,7 +779,11 @@
     const index = items.findIndex(item => item.id === id);
     if (index === -1) return;
     if (button.dataset.action === 'preview') {
-      openPreview(id);
+      mergePreview.select(id);
+      if (matchMedia('(max-width: 780px)').matches) {
+        mergePreviewPanel.focus({ preventScroll: true });
+        mergePreviewPanel.scrollIntoView({ block: 'start' });
+      }
       return;
     }
     if (button.dataset.action === 'remove') {
@@ -924,6 +832,7 @@
 
   pageOptions.addEventListener('change', event => {
     optionCopy.textContent = modeDescriptions[event.target.value];
+    updateMergeSettingSummary();
     invalidateOutput();
   });
   pdfName.addEventListener('input', () => setNotice(notice));
@@ -933,9 +842,25 @@
       original: '保留完整分辨率，符合条件的 JPG 直接嵌入。裁剪和其他格式会重新编码，文件可能较大。',
       small: '降低分辨率和 JPEG 质量，适合发送和上传。'
     }[qualityMode.value];
+    updateMergeSettingSummary();
     invalidateOutput();
   });
-  longImageMode.addEventListener('change', invalidateOutput);
+  longImageMode.addEventListener('change', () => {
+    updateMergeSettingSummary();
+    invalidateOutput();
+  });
+  document.addEventListener('click', event => {
+    if (mergeMore.open && !mergeMore.contains(event.target)) mergeMore.open = false;
+  });
+  mergeMore.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !mergeMore.open) return;
+    mergeMore.open = false;
+    mergeMore.querySelector('summary').focus();
+  });
+  window.addEventListener('pagehide', () => mergePreview.suspend());
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && !mergePanel.hidden) mergePreview.resume();
+  });
 
   function downloadName(value) {
     let name = value.trim().replace(/(?:\.pdf)+$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '');
@@ -947,6 +872,7 @@
     busy = value;
     pickButton.disabled = value;
     pasteButton.disabled = value || readingClipboard;
+    dropZone.setAttribute('aria-disabled', String(value));
     fileInput.disabled = value;
     pageOptions.disabled = value;
     qualityMode.disabled = value;
@@ -1037,6 +963,10 @@
 
   async function exportPdf(skipInvalid = false) {
     if (busy || readingClipboard || items.length === 0) return;
+    if (mergePreview.isCropEditing()) {
+      setNotice(notice, '请先确认或取消右侧的裁剪。');
+      return;
+    }
     setNotice(notice);
     setBusy(true);
     exportController = new AbortController();
@@ -1101,7 +1031,7 @@
       cancelButton.hidden = true;
       setBusy(false);
       skipInvalidButton.disabled = !items.some(item => item.validation === 'ready');
-      exportLabel.textContent = desktopHost ? '生成并保存 PDF' : '生成并下载 PDF';
+      exportLabel.textContent = desktopHost ? '保存 PDF' : '下载 PDF';
       exportButton.focus();
     }
   }

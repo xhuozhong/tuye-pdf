@@ -10,12 +10,18 @@
   const retry = $('split-retry'), cancel = $('split-cancel');
   const progress = $('split-progress'), notice = $('split-notice'), sourceNotice = $('split-source-notice');
   const previewCanvas = $('split-preview-canvas'), previewEmpty = $('split-preview-empty');
+  const picker = $('split-page-picker'), thumbnailGrid = $('split-thumbnails');
+  const THUMBNAIL_BATCH_SIZE = 12;
   let source = null, info = null, currentPage = 1;
   let processing = false, loading = false, sequence = 0;
   let loadController = null, exportController = null, previewController = null;
   let encodedCache = null, downloadCache = null;
-  let previousFormat = 'pdf';
-  const savedRanges = { pdf: '', image: '' };
+  let previousFormat = 'pdf', previousMode = 'pages';
+  const savedRanges = { pdfRanges: '', pdfSelected: '', image: '' };
+  // Empty text normally means all pages. An explicit "取消全选" is kept
+  // separately, so it cannot accidentally export the complete document.
+  const emptySelection = { pdfSelected: true, image: false };
+  let thumbnailBatch = 0, thumbnailController = null, thumbnailRenderKey = '';
 
   function setTool(tool, focus = false) {
     if (busy || readingClipboard || processing || loading) return;
@@ -27,7 +33,13 @@
     mergeTab.tabIndex = split ? -1 : 0;
     splitTab.tabIndex = split ? 0 : -1;
     $('tool-heading').textContent = split ? 'PDF 拆分与图片导出' : '图片与 PDF 合并';
-    $('tool-description').textContent = split ? '拆成多份 PDF，或把每一页导出为图片' : '消费截图、发票 PDF，按顺序整理成一份文件';
+    if (split) {
+      mergePreview.suspend();
+      syncPicker();
+    } else {
+      stopThumbnails();
+      mergePreview.resume();
+    }
     if (focus) (split ? splitTab : mergeTab).focus();
   }
   mergeTab.addEventListener('click', () => setTool('merge'));
@@ -49,30 +61,189 @@
     window.nativeReleasePdf?.();
     setNotice(notice);
   }
+  function rangeKey(formatValue = format.value, modeValue = mode.value) {
+    return formatValue === 'pdf' ? (modeValue === 'selected' ? 'pdfSelected' : 'pdfRanges') : 'image';
+  }
+  function canPickPages() {
+    return format.value !== 'pdf' || mode.value === 'selected';
+  }
   function plan() {
     if (!info) throw new Error('请先选择一个 PDF。');
     const all = Array.from({ length: info.pageCount }, (_, index) => index + 1);
+    if (canPickPages() && emptySelection[rangeKey()]) throw new Error('尚未选择页面。请勾选至少一页，或点击“全选”。');
     if (format.value === 'pdf') {
-      const groups = mode.value === 'pages' ? all.map(page => [page]) : window.TuyeSplit.parsePageGroups(ranges.value, info.pageCount, { mode: 'ranges' });
+      let groups;
+      if (mode.value === 'pages') groups = all.map(page => [page]);
+      else if (mode.value === 'selected') {
+        const chosen = ranges.value.trim() ? window.TuyeSplit.parsePageGroups(ranges.value, info.pageCount, { mode: 'ranges', deduplicate: true }).flat() : all;
+        groups = [[...new Set(chosen)]];
+      } else groups = window.TuyeSplit.parsePageGroups(ranges.value, info.pageCount, { mode: 'ranges' });
       return { groups, pages: groups.flat(), count: groups.length };
     }
     const groups = ranges.value.trim() ? window.TuyeSplit.parsePageGroups(ranges.value, info.pageCount, { mode: 'ranges', deduplicate: true }) : [all];
     const pages = [...new Set(groups.flat())];
     return { groups: pages.map(page => [page]), pages, count: pages.length };
   }
+
+  function pickedPages() {
+    if (!info || emptySelection[rangeKey()]) return { pages: [], valid: true };
+    try { return { pages: plan().pages, valid: true }; }
+    catch { return { pages: [], valid: false }; }
+  }
+  function compactPages(pages) {
+    const result = [];
+    for (let index = 0; index < pages.length; index++) {
+      const first = pages[index];
+      let last = first;
+      while (index + 1 < pages.length && pages[index + 1] === last + 1) last = pages[++index];
+      result.push(first === last ? String(first) : `${first}-${last}`);
+    }
+    return result.join(',');
+  }
+  function writePickedPages(pages) {
+    const key = rangeKey();
+    emptySelection[key] = pages.length === 0;
+    const allInOrder = pages.length === info.pageCount && pages.every((page, index) => page === index + 1);
+    ranges.value = allInOrder ? '' : compactPages(pages);
+    savedRanges[key] = ranges.value;
+    clearResult();
+    update();
+  }
+  function stopThumbnails() {
+    thumbnailController?.abort();
+    thumbnailController = null;
+    thumbnailRenderKey = '';
+    for (const canvas of thumbnailGrid.querySelectorAll('canvas')) canvas.width = canvas.height = 0;
+    thumbnailGrid.replaceChildren();
+  }
+  function syncPicker() {
+    const enabled = !!info && canPickPages();
+    picker.hidden = !enabled;
+    $('split-select-mode').hidden = !info || format.value !== 'pdf' || mode.value === 'selected';
+    $('split-select-mode').disabled = processing || loading;
+    const selection = pickedPages(), selected = new Set(selection.pages);
+    const locked = processing || loading;
+    $('split-picker-summary').textContent = selection.valid ? `点选页面 · 已选 ${selected.size} / ${info?.pageCount || 0} 页` : '点选页面 · 请先修正页码';
+    $('split-selection-count').textContent = selection.valid ? `已选 ${selected.size} 页` : '页码格式有误';
+    $('split-picker-help').textContent = !selection.valid
+      ? '请先修正页码输入，或点击“全选”重新开始。已有分组可切回“按页码分组”查看。'
+      : emptySelection[rangeKey()]
+        ? '尚未选择页面。勾选页面或点击“全选”后才能导出。手动清空页码输入则恢复全部页面。'
+        : '点图面或勾选框选择页面，点“预览”看大图。新增页按点选顺序追加，已有页码顺序保留。每批加载 12 页。';
+    for (const box of thumbnailGrid.querySelectorAll('input[data-page]')) {
+      box.checked = selected.has(Number(box.dataset.page));
+      box.disabled = locked || !selection.valid;
+      box.closest('.split-thumbnail').classList.toggle('is-selected', box.checked);
+      const toggle = box.closest('.split-thumbnail').querySelector('button[data-toggle-page]');
+      toggle.setAttribute('aria-pressed', String(box.checked));
+      toggle.setAttribute('aria-label', `${box.checked ? '取消选择' : '选择'}第 ${box.dataset.page} 页`);
+    }
+    for (const button of thumbnailGrid.querySelectorAll('button')) button.disabled = locked || (!!button.dataset.togglePage && !selection.valid);
+    $('split-selection-all').disabled = locked || !info;
+    $('split-selection-none').disabled = locked || !info;
+    $('split-thumbnails-prev').disabled = locked || thumbnailBatch === 0;
+    $('split-thumbnails-next').disabled = locked || !info || (thumbnailBatch + 1) * THUMBNAIL_BATCH_SIZE >= info.pageCount;
+    if (!enabled || !picker.open || splitPanel.hidden || locked) {
+      if (thumbnailController || thumbnailGrid.childElementCount) stopThumbnails();
+      return;
+    }
+    renderThumbnails();
+  }
+
+  async function renderThumbnails() {
+    const key = `${sequence}:${thumbnailBatch}`;
+    if (thumbnailRenderKey === key) return;
+    stopThumbnails();
+    const control = thumbnailController = new AbortController();
+    thumbnailRenderKey = key;
+    const selectedSource = source;
+    const first = thumbnailBatch * THUMBNAIL_BATCH_SIZE + 1;
+    const last = Math.min(info.pageCount, first + THUMBNAIL_BATCH_SIZE - 1);
+    const stillCurrent = () => !control.signal.aborted && source === selectedSource && thumbnailController === control && picker.open && !splitPanel.hidden;
+    $('split-thumbnails-position').textContent = `${first}–${last} / ${info.pageCount} 页`;
+    const targets = [];
+    for (let page = first; page <= last; page++) {
+      const card = document.createElement('div');
+      card.className = 'split-thumbnail';
+      const preview = document.createElement('button');
+      preview.type = 'button';
+      preview.className = 'split-thumbnail-preview';
+      preview.dataset.togglePage = String(page);
+      preview.setAttribute('aria-label', `选择第 ${page} 页`);
+      preview.setAttribute('aria-pressed', 'false');
+      const placeholder = document.createElement('span');
+      placeholder.className = 'split-thumbnail-placeholder';
+      placeholder.textContent = '等待预览…';
+      preview.append(placeholder);
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.dataset.page = String(page);
+      checkbox.setAttribute('aria-label', `选择第 ${page} 页`);
+      label.append(checkbox, document.createTextNode(`第 ${page} 页`));
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'split-thumbnail-open';
+      open.dataset.previewPage = String(page);
+      open.setAttribute('aria-label', `预览第 ${page} 页大图`);
+      open.textContent = '预览';
+      const footer = document.createElement('div');
+      footer.className = 'split-thumbnail-footer';
+      footer.append(label, open);
+      card.append(preview, footer);
+      thumbnailGrid.append(card);
+      targets.push({ page, preview, placeholder });
+    }
+    syncPicker();
+    let failed = 0;
+    // Only one small temporary render is active, with no more than 12 retained
+    // thumbnails. Changing batch/source, collapsing or exporting cancels it.
+    for (const target of targets) {
+      if (!stillCurrent()) return;
+      const staging = document.createElement('canvas');
+      try {
+        $('split-thumbnails-status').textContent = `正在加载第 ${target.page} 页缩略图…`;
+        await window.TuyePdfRenderer.renderPreview(selectedSource, { canvas: staging, pageNumber: target.page, maxWidth: 144, signal: control.signal });
+        if (!stillCurrent()) return;
+        const scale = Math.min(1, 144 / staging.width, 168 / staging.height);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(staging.width * scale));
+        canvas.height = Math.max(1, Math.round(staging.height * scale));
+        canvas.setAttribute('aria-hidden', 'true');
+        canvas.getContext('2d').drawImage(staging, 0, 0, canvas.width, canvas.height);
+        target.preview.replaceChildren(canvas);
+      } catch (error) {
+        if (!stillCurrent()) return;
+        failed++;
+        target.placeholder.textContent = '暂无法预览，可选页';
+        target.preview.title = error.message || '这一页暂时无法预览。';
+      } finally {
+        staging.width = staging.height = 0;
+      }
+    }
+    if (stillCurrent()) $('split-thumbnails-status').textContent = failed ? `${failed} 页暂时无法预览，仍可选择并尝试导出。` : `已加载本批 ${targets.length} 页。翻批查看其他页面，选页会保留。`;
+  }
   function update() {
     const isPdf = format.value === 'pdf';
     $('split-mode-field').hidden = !isPdf;
     $('split-ranges-field').hidden = isPdf && mode.value === 'pages';
     $('split-dpi-field').hidden = isPdf;
-    $('split-ranges-label').textContent = isPdf ? '页码分组' : '导出页码（留空为全部）';
-    ranges.placeholder = isPdf ? '1-3; 4-6' : '例如 1,3-5；留空导出全部';
-    $('split-ranges-help').textContent = isPdf ? '分号或换行分组，每组一个 PDF。例如 1-3; 4-6。组内可用逗号选页，如 1,3-5。' : '每页一张图片。可输入 1,3-5，按填写顺序导出；重复页码只导出一次。';
+    const selectedPdf = isPdf && mode.value === 'selected';
+    const explicitlyEmpty = canPickPages() && emptySelection[rangeKey()];
+    $('split-ranges-label').textContent = isPdf && !selectedPdf ? '页码分组' : explicitlyEmpty ? '导出页码（当前未选择）' : '导出页码（留空为全部）';
+    ranges.placeholder = explicitlyEmpty ? '尚未选择页面，请点选或输入页码' : isPdf && !selectedPdf ? '1-3; 4-6' : '例如 1,3-5；留空导出全部';
+    $('split-ranges-help').textContent = isPdf && !selectedPdf
+      ? '分号或换行分组，每组一个 PDF。例如 1-3; 4-6。组内可用逗号选页，如 1,3-5。分组内容与点选记录分别保留。'
+      : `${selectedPdf ? '所选页面合为一个 PDF。' : '每页一张图片。'}可展开“点选页面”，也可输入 1,3-5；按填写顺序导出，重复页码只导出一次。手动清空输入为全部页面。`;
     const needsConsent = isPdf && !!(info?.hasForms || info?.hasSignatures);
     $('split-consent-field').hidden = !needsConsent;
     const locked = processing || loading;
     for (const control of [input, format, mode, ranges, dpi, nameInput, consent, $('split-clear')]) control.disabled = locked;
     $('split-clear').disabled = locked || !source;
+    $('split-clear').hidden = !info;
+    $('split-preview-stage').hidden = !info;
+    $('split-pick-label').textContent = info ? '更换 PDF' : '选择 PDF';
+    drop.classList.toggle('is-compact', !!info);
     $('split-preview-prev').disabled = locked || !info || currentPage <= 1;
     $('split-preview-next').disabled = locked || !info || currentPage >= info.pageCount;
     drop.setAttribute('aria-disabled', String(locked));
@@ -85,6 +256,7 @@
     $('split-plan').dataset.tone = '';
     if (!info) {
       $('split-plan').textContent = loading ? '正在读取 PDF…' : '添加一个 PDF，即可设置输出内容。';
+      syncPicker();
       return;
     }
     try {
@@ -96,6 +268,7 @@
       $('split-plan').textContent = error.message;
       $('split-plan').dataset.tone = 'error';
     }
+    syncPicker();
   }
 
   async function showPreview(page) {
@@ -133,6 +306,9 @@
     ++sequence;
     loadController?.abort();
     previewController?.abort();
+    stopThumbnails();
+    picker.open = false;
+    thumbnailBatch = 0;
     if (source) window.TuyePdfRenderer.releaseFile?.(source);
     source = info = null;
     clearResult();
@@ -141,11 +317,15 @@
     previewCanvas.hidden = true;
     previewCanvas.width = previewCanvas.height = 0;
     previewEmpty.hidden = false;
-    previewEmpty.textContent = '添加 PDF 后，可在这里查看页面。';
+    previewEmpty.textContent = '正在渲染页面…';
     consent.checked = false;
     ranges.value = '';
-    savedRanges.pdf = savedRanges.image = '';
+    savedRanges.pdfRanges = savedRanges.pdfSelected = savedRanges.image = '';
+    emptySelection.pdfSelected = true;
+    emptySelection.image = false;
     mode.value = 'pages';
+    previousMode = 'pages';
+    previousFormat = format.value;
     setNotice(sourceNotice);
     update();
   }
@@ -189,10 +369,71 @@
   $('split-clear').addEventListener('click', resetSource);
   $('split-preview-prev').addEventListener('click', () => showPreview(currentPage - 1));
   $('split-preview-next').addEventListener('click', () => showPreview(currentPage + 1));
-  for (const control of [mode, ranges, dpi, consent]) control.addEventListener(control === ranges ? 'input' : 'change', () => { clearResult(); update(); });
+  picker.addEventListener('toggle', syncPicker);
+  thumbnailGrid.addEventListener('change', event => {
+    const checkbox = event.target.closest('input[data-page]');
+    if (!checkbox || processing || loading || !canPickPages()) return;
+    const selection = pickedPages();
+    if (!selection.valid) return;
+    const page = Number(checkbox.dataset.page);
+    const pages = selection.pages.filter(value => value !== page);
+    if (checkbox.checked) pages.push(page);
+    writePickedPages(pages);
+  });
+  thumbnailGrid.addEventListener('click', event => {
+    const toggle = event.target.closest('button[data-toggle-page]');
+    if (toggle && !processing && !loading && canPickPages()) {
+      const selection = pickedPages();
+      if (!selection.valid) return;
+      const page = Number(toggle.dataset.togglePage);
+      const pages = selection.pages.filter(value => value !== page);
+      if (!selection.pages.includes(page)) pages.push(page);
+      writePickedPages(pages);
+      return;
+    }
+    const button = event.target.closest('button[data-preview-page]');
+    if (button && !processing && !loading) {
+      showPreview(Number(button.dataset.previewPage));
+      $('split-preview-stage').scrollIntoView({ block: 'nearest' });
+    }
+  });
+  $('split-selection-all').addEventListener('click', () => {
+    if (!info || processing || loading || !canPickPages()) return;
+    writePickedPages(Array.from({ length: info.pageCount }, (_, index) => index + 1));
+  });
+  $('split-selection-none').addEventListener('click', () => {
+    if (info && !processing && !loading && canPickPages()) writePickedPages([]);
+  });
+  for (const [id, direction] of [['split-thumbnails-prev', -1], ['split-thumbnails-next', 1]]) $(id).addEventListener('click', () => {
+    if (!info || processing || loading) return;
+    thumbnailBatch = Math.max(0, Math.min(Math.ceil(info.pageCount / THUMBNAIL_BATCH_SIZE) - 1, thumbnailBatch + direction));
+    syncPicker();
+  });
+  $('split-select-mode').addEventListener('click', () => {
+    if (processing || loading || !info) return;
+    mode.value = 'selected';
+    mode.dispatchEvent(new Event('change'));
+    picker.open = true;
+    syncPicker();
+    $('split-picker-summary').focus();
+  });
+  mode.addEventListener('change', () => {
+    savedRanges[rangeKey(format.value, previousMode)] = ranges.value;
+    ranges.value = savedRanges[rangeKey()];
+    previousMode = mode.value;
+    clearResult();
+    update();
+  });
+  ranges.addEventListener('input', () => {
+    if (canPickPages()) emptySelection[rangeKey()] = false;
+    savedRanges[rangeKey()] = ranges.value;
+    clearResult();
+    update();
+  });
+  for (const control of [dpi, consent]) control.addEventListener('change', () => { clearResult(); update(); });
   format.addEventListener('change', () => {
-    savedRanges[previousFormat === 'pdf' ? 'pdf' : 'image'] = ranges.value;
-    ranges.value = savedRanges[format.value === 'pdf' ? 'pdf' : 'image'];
+    savedRanges[rangeKey(previousFormat)] = ranges.value;
+    ranges.value = savedRanges[rangeKey()];
     previousFormat = format.value;
     clearResult();
     update();
@@ -257,6 +498,6 @@
   exportButton.addEventListener('click', run);
   retry.addEventListener('click', run);
   cancel.addEventListener('click', () => { (exportController || loadController)?.abort(); cancel.disabled = true; setNotice(notice, '正在取消处理…'); });
-  window.addEventListener('pagehide', () => { loadController?.abort(); exportController?.abort(); previewController?.abort(); if (source) window.TuyePdfRenderer.releaseFile?.(source); });
+  window.addEventListener('pagehide', () => { loadController?.abort(); exportController?.abort(); previewController?.abort(); stopThumbnails(); if (source) window.TuyePdfRenderer.releaseFile?.(source); });
   update();
 })();

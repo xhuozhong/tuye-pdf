@@ -6,12 +6,14 @@ const root = path.resolve(__dirname, '..');
 const readSource = file => fs.readFileSync(path.join(__dirname, file), 'utf8').replace(/\r\n?/g, '\n');
 const template = readSource('image-to-pdf.html');
 const engine = readSource('pdf-engine.js').trimEnd();
+const mergePreview = readSource('merge-preview.js').trimEnd();
 const pdfLibrary = fs.readFileSync(path.join(root, 'third-party', 'pdf-lib', 'pdf-lib.min.js'), 'utf8');
 const splitEngine = readSource('pdf-split-engine.js');
 const splitUi = readSource('pdf-split-ui.js');
 const splitStyles = readSource('pdf-split.css');
 const splitPanel = readSource('pdf-split-panel.html');
 const renderer = readSource('pdf-renderer.js');
+const appIcon = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'tuye-icon.png')).toString('base64');
 const assetRoot = path.join(root, 'third-party', 'pdfjs');
 const manifest = JSON.parse(fs.readFileSync(path.join(assetRoot, 'manifest.json'), 'utf8'));
 if (manifest.version !== '6.5.438') throw new Error('Unexpected PDF renderer version.');
@@ -35,6 +37,9 @@ function write(relativePath, content) {
 }
 
 let offline = replaceOnce(template, '/* PDF_ENGINE */', engine);
+offline = replaceOnce(offline, '/* MERGE_PREVIEW */', mergePreview);
+offline = replaceOnce(offline, '<!-- APP_FAVICON -->', `<link rel="icon" type="image/png" href="${appIcon}">`);
+offline = replaceOnce(offline, '<!-- APP_BRAND_ICON -->', `<img class="brand-mark" src="${appIcon}" width="36" height="36" alt="">`);
 offline = replaceOnce(offline, '/* PDF_SPLIT_ENGINE */', splitEngine);
 offline = replaceOnce(offline, '/* SPLIT_STYLES */', splitStyles);
 offline = replaceOnce(offline, '<!-- SPLIT_PANEL -->', splitPanel);
@@ -44,10 +49,8 @@ offline = replaceOnce(offline, '<!-- PDF_RENDERER -->', '<script>\nwindow.__TUYE
 write('dist/TuYePdf-offline.html', offline);
 
 let web = replaceOnce(offline, '<title>多图转 PDF · 合并、拆分与图片导出</title>', `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: data:; worker-src blob: data:; connect-src blob:; font-src blob: data:; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
-  <link rel="icon" href="data:,">
   <title>多图转 PDF · 合并、拆分与图片导出</title>`);
-web = replaceOnce(web, '离线运行 · 文件留在本机', '文件在本机处理');
 web = replaceOnce(web, '    .footer {', '    .footer a { color: inherit; text-underline-offset: 3px; }\n    .footer {');
 web = replaceOnce(web, '双击本文件，即可在浏览器中离线使用。', '多图转 PDF · 网页版');
-web = replaceOnce(web, '均衡与更小文件模式会压缩图片。</span></div>', `均衡与更小文件模式会压缩图片。</span><a href="https://github.com/xhuozhong/tuye-pdf/releases/latest/download/TuYePdf-win-x64.zip">下载 Windows 版</a></div>`);
+web = replaceOnce(web, '<!-- WEB_DOWNLOAD -->', '<a href="https://github.com/xhuozhong/tuye-pdf/releases/latest/download/TuYePdf-win-x64.zip">下载 Windows 版</a>');
 write('docs/index.html', web);
