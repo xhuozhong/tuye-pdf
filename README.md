@@ -31,7 +31,7 @@ PDF 表单会使用已有外观生成固定的页面内容。不支持的表单�
 
 ## Windows 桌面版
 
-Windows 版使用完整的便携文件夹。将 ZIP 中的所有文件解压到同一文件夹，再打开其中的 `TuYePdf.exe`。请连同配套 DLL 和 `app.html` 一起保留。双栏工作台 v1.3.1 的 Windows 文件版本为 `1.3.1.0`。
+Windows 版使用完整的便携文件夹。将 ZIP 中的所有文件解压到同一文件夹，再打开其中的 `TuYePdf.exe`。请连同配套 DLL 和 `app.html` 一起保留。双栏工作台 v1.3.2 的 Windows 文件版本为 `1.3.2.0`。
 
 应用适用于 64 位 Windows 10 或 Windows 11，需要 .NET Framework 4.6.2 或更高版本和更新的 Microsoft Edge WebView2 Runtime。若系统提示缺少 WebView2，可从微软下载。合并、拆分和图片导出均可离线处理，首次运行会在 `%LOCALAPPDATA%\TuYePdf\WebView2` 创建缓存目录。 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
 
@@ -80,6 +80,8 @@ Windows 包已通过源码编译、SDK 组件哈希和包内文件校验。原�
 v1.3 的 Chrome 与 Edge 离线渲染检查覆盖标准字体、中文 CMap、JPEG 2000、ICC 和 CMYK 页面，确认本地工作线程执行、无 HTTP(S) 资源请求，并检查 PNG/JPG 的页序、旋转尺寸、白底、72/150/300 DPI 元数据、取消处理和过大页面报错。浏览器界面检查覆盖分组拆分、ZIP、单文件保存、预览翻页、坏文件处理和窄屏布局。Windows 新版内部页面加载与多格式保存已通过编译和静态检查，仍需实际窗口走查。
 
 v1.3.1 的 Chrome 和 Edge 离线检查覆盖双栏文件排序、图片裁剪与旋转、实际 PDF 翻页、320/390 像素宽度的底部保存栏，以及混合合并、缩略图选页、分组拆分和 PNG/JPG 导出的回归验证。Windows 便携包通过编译、包内校验及保存接口模拟测试，原生窗口仍待实机验证。
+
+v1.3.2 修复 HTTPS 页面预览和导出 PDF 时的内置资源读取。标准字体、中文 CMap、ICC/CMYK 和 JPEG 2000 的预览及 PNG 输出已与离线基准逐字节比对。
 
 ## 第三方组件
 
