@@ -246,6 +246,7 @@
     drop.classList.toggle('is-compact', !!info);
     $('split-preview-prev').disabled = locked || !info || currentPage <= 1;
     $('split-preview-next').disabled = locked || !info || currentPage >= info.pageCount;
+    $('split-preview-zoom').disabled = locked || !info || previewCanvas.hidden;
     drop.setAttribute('aria-disabled', String(locked));
     mergeTab.disabled = locked;
     splitTab.disabled = locked || busy;
@@ -282,6 +283,7 @@
     $('split-preview-prev').disabled = currentPage === 1;
     $('split-preview-next').disabled = currentPage === info.pageCount;
     previewCanvas.hidden = true;
+    $('split-preview-zoom').disabled = true;
     previewEmpty.hidden = false;
     previewEmpty.textContent = '正在渲染页面…';
     try {
@@ -296,6 +298,7 @@
       staging.width = staging.height = 0;
       previewCanvas.hidden = false;
       previewEmpty.hidden = true;
+      $('split-preview-zoom').disabled = processing || loading;
     } catch (error) {
       if (control.signal.aborted || selectedSource !== source || previewController !== control) return;
       previewEmpty.textContent = '本页暂时无法预览。仍可尝试拆分 PDF；图片导出时会检查页面。';
@@ -369,6 +372,11 @@
   $('split-clear').addEventListener('click', resetSource);
   $('split-preview-prev').addEventListener('click', () => showPreview(currentPage - 1));
   $('split-preview-next').addEventListener('click', () => showPreview(currentPage + 1));
+  $('split-preview-zoom').addEventListener('click', () => {
+    if (!source || previewCanvas.hidden || processing || loading) return;
+    window.TuyePreviewZoom.open({ canvas: previewCanvas, title: source.name,
+      file: source, pageNumber: currentPage });
+  });
   picker.addEventListener('toggle', syncPicker);
   thumbnailGrid.addEventListener('change', event => {
     const checkbox = event.target.closest('input[data-page]');

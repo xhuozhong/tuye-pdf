@@ -1,7 +1,10 @@
-// Entries are File or { file, type?: 'image'|'pdf', rotation?, crop? }.
+// Entries are File or { file, type?: 'image'|'pdf', rotation?, crop?, pageNumbers? }.
 // Crop coordinates are normalized in the EXIF-corrected original image, before
-// clockwise quarter-turn rotation. Imported PDFs retain every original page.
-// Progress counts completed source files. Its third argument reports output pages.
+// clockwise quarter-turn rotation. PDF pageNumbers is an ordered unique array
+// of 1-based source pages; null/omitted means all, while [] is an error.
+// Progress counts completed source files. Its third argument reports cumulative
+// pagesCompleted plus this source's pagesAdded, outputPageStart/outputPageEnd
+// (1-based inclusive), sourceNumber, and sourcePageNumbers (null for images).
 async function buildImagePdf(files, {
   pageMode = 'auto',
   qualityMode = 'balanced',
@@ -84,6 +87,7 @@ async function buildImagePdf(files, {
 
   for (const [index, entry] of entries.entries()) {
     pdfCheckAbort(signal);
+    const outputPageStart = kids.length + 1;
     const file = entry?.file || entry;
     const label = `第 ${index + 1} 张图片“${file?.name || '未命名图片'}”`;
     const detail = { sourceNumber: index + 1, fileName: file?.name || '' };
@@ -140,7 +144,14 @@ async function buildImagePdf(files, {
       decoded?.close();
     }
     pdfCheckAbort(signal);
-    onProgress(index + 1, entries.length, { pagesCompleted: kids.length });
+    onProgress(index + 1, entries.length, {
+      pagesCompleted: kids.length,
+      sourceNumber: index + 1,
+      pagesAdded: kids.length - outputPageStart + 1,
+      outputPageStart,
+      outputPageEnd: kids.length,
+      sourcePageNumbers: null,
+    });
   }
 
   pdfCheckAbort(signal);
@@ -157,6 +168,25 @@ async function buildImagePdf(files, {
 function pdfIsPdfEntry(entry) {
   const file = entry?.file || entry;
   return entry?.type === 'pdf' || file?.type === 'application/pdf' || /\.pdf$/i.test(file?.name || '');
+}
+
+function pdfSelectedPageIndices(pageNumbers, pageCount, label, detail) {
+  if (pageNumbers === undefined || pageNumbers === null) {
+    return Array.from({ length: pageCount }, (_, index) => index);
+  }
+  const fail = message => pdfExportError(`${label}${message}`, 'invalid-pdf-page-selection', 'PDFInputError', detail);
+  if (!Array.isArray(pageNumbers) || !pageNumbers.length) {
+    throw fail('尚未选择有效页面，请至少选择一页后再合并。');
+  }
+  const seen = new Set();
+  return Array.from(pageNumbers, (page, index) => {
+    if (!Number.isInteger(page) || page < 1 || page > pageCount) {
+      throw fail(`的第 ${index + 1} 个选页无效，请填写 1 至 ${pageCount} 的整数页码。`);
+    }
+    if (seen.has(page)) throw fail(`重复选择了第 ${page} 页，请移除重复页码后再合并。`);
+    seen.add(page);
+    return page - 1;
+  });
 }
 
 async function pdfBuildMixedDocument(entries, options) {
@@ -178,6 +208,8 @@ async function pdfBuildMixedDocument(entries, options) {
     if (isPdf && ((entry?.rotation ?? 0) !== 0 || entry?.crop)) {
       throw pdfExportError(`${label}是 PDF，请保留原始页面后导出。`, 'unsupported-pdf-edit', 'PDFInputError', detail);
     }
+    const outputPageStart = output.getPageCount() + 1;
+    let sourcePageNumbers = null;
     try {
       const input = isPdf ? file : await buildImagePdf([entry], { ...options, onProgress: () => {} });
       pdfCheckAbort(signal);
@@ -185,9 +217,14 @@ async function pdfBuildMixedDocument(entries, options) {
       pdfCheckAbort(signal);
       const source = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
       pdfCheckAbort(signal);
-      if (isPdf) pdfPrepareImportedForm(source, label, detail, signal);
-      const pageIndices = source.getPageIndices();
+      const pageIndices = isPdf
+        ? pdfSelectedPageIndices(entry?.pageNumbers, source.getPageCount(), label, detail)
+        : source.getPageIndices();
       if (!pageIndices.length) throw new Error('PDF has no pages');
+      if (isPdf) {
+        sourcePageNumbers = pageIndices.map(index => index + 1);
+        pdfPrepareImportedForm(source, label, detail, signal);
+      }
       const pages = await output.copyPages(source, pageIndices);
       for (const page of pages) {
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -209,7 +246,15 @@ async function pdfBuildMixedDocument(entries, options) {
         : `${label}无法读取或合并，请确认 PDF 文件完整并能正常打开。`,
       encrypted ? 'encrypted-pdf' : 'invalid-pdf', 'PDFInputError', detail);
     }
-    onProgress(index + 1, entries.length, { pagesCompleted: output.getPageCount() });
+    const pagesCompleted = output.getPageCount();
+    onProgress(index + 1, entries.length, {
+      pagesCompleted,
+      sourceNumber: index + 1,
+      pagesAdded: pagesCompleted - outputPageStart + 1,
+      outputPageStart,
+      outputPageEnd: pagesCompleted,
+      sourcePageNumbers,
+    });
   }
   pdfCheckAbort(signal);
   const bytes = await output.save({ objectsPerTick: 25 });

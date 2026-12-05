@@ -101,6 +101,7 @@
       setDisabled(e.pdfPrevious, locked || !isPdf || !count || pageNumber <= 1);
       setDisabled(e.pdfNext, locked || !isPdf || !count || pageNumber >= count);
       if (e.pdfPosition) e.pdfPosition.textContent = count ? `第 ${pageNumber} / ${count} 页` : '正在读取页数…';
+      options.onPreviewState?.(item, pageNumber, locked, !e.canvas.hidden && !cropping);
     }
     function isCurrent(token, item, control) {
       return !destroyed && active && !busy() && request === token && controller === control &&
@@ -326,6 +327,7 @@
     listen(e.rotateButton, 'click', () => {
       const item = currentItem();
       if (!item || item.type === 'pdf' || busy() || !decodedImage || cropping) return;
+      options.beforeEdit?.('rotate');
       item.rotation = ((item.rotation || 0) + 90) % 360;
       changed('rotate');
     });
@@ -379,6 +381,7 @@
     listen(e.applyCropButton, 'click', () => {
       const item = currentItem();
       if (!item || !cropping || !draftCrop || !validDraft || busy()) return;
+      options.beforeEdit?.('crop');
       item.crop = { ...draftCrop };
       changed('crop');
     });
@@ -386,6 +389,7 @@
     listen(e.resetCropButton, 'click', () => {
       const item = currentItem();
       if (!item || item.type === 'pdf' || busy() || cropping) return;
+      options.beforeEdit?.('reset-crop');
       item.crop = null;
       changed('reset-crop');
     });
@@ -409,7 +413,7 @@
     // instance. destroy() is only for permanently removing the preview UI.
     clear();
     return Object.freeze({ select, sync, suspend, resume, clear, destroy,
-      getSelectedId: () => selectedId, isCropEditing: () => cropping });
+      getSelectedId: () => selectedId, getPageNumber: () => pageNumber, isCropEditing: () => cropping });
   }
 
   window.TuyeMergePreview = Object.freeze({ create });

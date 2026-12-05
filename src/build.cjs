@@ -7,6 +7,9 @@ const readSource = file => fs.readFileSync(path.join(__dirname, file), 'utf8').r
 const template = readSource('image-to-pdf.html');
 const engine = readSource('pdf-engine.js').trimEnd();
 const mergePreview = readSource('merge-preview.js').trimEnd();
+const mergePagePicker = readSource('merge-page-picker.js').trimEnd();
+const previewZoom = readSource('preview-zoom.js').trimEnd();
+const previewZoomStyles = readSource('preview-zoom.css').trimEnd();
 const pdfLibrary = fs.readFileSync(path.join(root, 'third-party', 'pdf-lib', 'pdf-lib.min.js'), 'utf8');
 const splitEngine = readSource('pdf-split-engine.js');
 const splitUi = readSource('pdf-split-ui.js');
@@ -38,6 +41,9 @@ function write(relativePath, content) {
 
 let offline = replaceOnce(template, '/* PDF_ENGINE */', engine);
 offline = replaceOnce(offline, '/* MERGE_PREVIEW */', mergePreview);
+offline = replaceOnce(offline, '/* MERGE_PAGE_PICKER */', mergePagePicker);
+offline = replaceOnce(offline, '/* PREVIEW_ZOOM */', previewZoom);
+offline = replaceOnce(offline, '/* PREVIEW_ZOOM_STYLES */', previewZoomStyles);
 offline = replaceOnce(offline, '<!-- APP_FAVICON -->', `<link rel="icon" type="image/png" href="${appIcon}">`);
 offline = replaceOnce(offline, '<!-- APP_BRAND_ICON -->', `<img class="brand-mark" src="${appIcon}" width="36" height="36" alt="">`);
 offline = replaceOnce(offline, '/* PDF_SPLIT_ENGINE */', splitEngine);

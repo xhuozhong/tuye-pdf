@@ -97,7 +97,6 @@ replaceOnce('  </style>', `
     #license-dialog .license-text { max-height: 55vh; overflow: auto; white-space: pre-wrap; font-size: 12px; }
     #license-dialog .pick-button { margin-left: auto; }
   </style>`);
-replaceOnce('id="export-label">下载 PDF', 'id="export-label">保存 PDF');
 replaceOnce('双击本文件，即可在浏览器中离线使用。', '多图转 PDF · Windows 桌面版');
 replaceOnce('</body>', `  <dialog id="license-dialog" aria-labelledby="license-heading">
     <h2 id="license-heading">第三方组件许可</h2>
