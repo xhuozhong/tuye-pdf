@@ -2440,36 +2440,42 @@ window.__TUYE_PDFJS_ASSETS__={"legacy/build/pdf.min.mjs":"LyoqCiAqIEBsaWNzdGFydC
     if (typeof WorkerGlobalScope === 'undefined' || !(self instanceof WorkerGlobalScope)) {
       throw new Error('PDF parsing requires a dedicated offline worker.');
     }
-    const nativeFetch = self.fetch.bind(self);
-    const NativeXHR = self.XMLHttpRequest;
-    const urls = new Map();
-
-    function resourceUrl(value) {
+    function resourceName(value) {
       const url = typeof value === 'string' ? value : value?.url ?? String(value);
       if (!url.startsWith(prefix)) throw new Error('Blocked non-local PDF resource.');
       const name = url.slice(prefix.length);
       if (!Object.prototype.hasOwnProperty.call(assets, name)) {
         throw new Error('Missing bundled PDF resource: ' + name);
       }
-      if (!urls.has(name)) {
-        const decoded = atob(assets[name]);
-        const bytes = new Uint8Array(decoded.length);
-        for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
-        const type = name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
-        urls.set(name, URL.createObjectURL(new Blob([bytes], { type })));
-      }
-      return urls.get(name);
+      return name;
+    }
+
+    function resourceBytes(name) {
+      const decoded = atob(assets[name]);
+      const bytes = new Uint8Array(decoded.length);
+      for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+      return bytes;
     }
 
     self.fetch = async (input, init) => {
       const method = String(init?.method ?? input?.method ?? 'GET').toUpperCase();
       if (method !== 'GET') throw new Error('Blocked PDF resource method.');
-      return nativeFetch(resourceUrl(input), { method: 'GET' });
+      // A data worker has an opaque origin. Serving embedded bytes directly
+      // also works on HTTPS, where fetching its blob:null URL can be blocked.
+      const name = resourceName(input);
+      const type = name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
+      return new Response(resourceBytes(name), { headers: { 'Content-Type': type } });
     };
-    self.XMLHttpRequest = class extends NativeXHR {
+    // PDF.js fetchSync uses this subset for the ICC profile and QCMS decoder.
+    self.XMLHttpRequest = class {
       open(method, url, async = true) {
-        if (String(method).toUpperCase() !== 'GET') throw new Error('Blocked PDF resource method.');
-        return super.open('GET', resourceUrl(url), async);
+        if (String(method).toUpperCase() !== 'GET' || async !== false) throw new Error('Blocked unsupported PDF resource request.');
+        this.name = resourceName(url);
+        this.response = null;
+      }
+      send(body = null) {
+        if (body !== null || !this.name || this.responseType !== 'arraybuffer') throw new Error('Blocked unsupported PDF resource response.');
+        this.response = resourceBytes(this.name).buffer;
       }
     };
   }
